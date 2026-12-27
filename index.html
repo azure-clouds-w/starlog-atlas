@@ -31,7 +31,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122707" />
+  <link rel="stylesheet" href="style.css?v=2026122708" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -182,14 +182,14 @@
         </div>
 
         <div class="section-label"><span>② 观测设置</span></div>
-        <div class="timer-settings">
-          <label class="toggle-row"><input type="checkbox" id="autoBreakChk" checked /> 自动休息</label>
-          <label class="toggle-row"><input type="checkbox" id="autoContinueChk" /> 自动续跑</label>
-          <label class="setting-field" id="breakRow">休息时长 <input id="breakMinInput" type="number" min="0" max="60" value="10" /> 分钟</label>
-          <label class="setting-field">循环轮数 <input id="roundsInput" type="number" min="1" max="10" value="1" /> 轮</label>
-          <label class="toggle-row wide"><input type="checkbox" id="hardcoreChk" /> 硬核模式（中途退出收益清零）</label>
-        </div>
-        <p class="settings-hint">中途退出默认按完成比例结算星尘与星球演化进度；开启硬核模式则本次收益清零。</p>
+        <button id="settingsBtn" class="settings-entry" type="button">
+          <span class="se-ico">⚙</span>
+          <span class="se-body">
+            <span class="se-title">观测设置</span>
+            <span class="se-val" id="settingsEntryVal">休息 10′ · 1 轮 · 不重复</span>
+          </span>
+          <span class="se-arrow">›</span>
+        </button>
         <div class="timer-summary" id="timerSummary"></div>
 
         <div id="planetSection">
@@ -283,6 +283,66 @@
     </div>
   </div>
 
+  <!-- ============ 观测设置弹层 ============ -->
+  <div class="overlay overlay-top" id="settingsOverlay">
+    <div class="modal settings-modal">
+      <div class="modal-head">
+        <h3>⚙ 观测设置</h3>
+        <button class="close-btn" type="button" data-close="settingsOverlay" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="section-label"><span>休息与轮次</span></div>
+      <div class="timer-settings">
+        <label class="toggle-row"><input type="checkbox" id="autoBreakChk" checked /> 自动休息</label>
+        <label class="toggle-row"><input type="checkbox" id="autoContinueChk" /> 自动续跑</label>
+        <label class="setting-field" id="breakRow">休息时长 <input id="breakMinInput" type="number" min="0" max="60" value="10" /> 分钟</label>
+        <label class="setting-field">循环轮数 <input id="roundsInput" type="number" min="1" max="10" value="1" /> 轮</label>
+        <label class="toggle-row wide"><input type="checkbox" id="hardcoreChk" /> 硬核模式（中途退出收益清零）</label>
+      </div>
+      <p class="settings-hint">中途退出默认按完成比例结算星尘与星球演化进度；开启硬核模式则本次收益清零。</p>
+
+      <div class="section-label"><span>重复</span></div>
+      <div class="repeat-list">
+        <label class="radio-row"><input type="radio" name="repeatMode" value="none" checked /><span class="rr-main">不重复</span><small>只做这一次</small></label>
+        <label class="radio-row"><input type="radio" name="repeatMode" value="daily" /><span class="rr-main">每日</span><small>每天排一次</small></label>
+        <label class="radio-row"><input type="radio" name="repeatMode" value="everyN" /><span class="rr-main">每几日</span><small>间隔 N 天</small></label>
+        <label class="radio-row"><input type="radio" name="repeatMode" value="weekly" /><span class="rr-main">每周几</span><small>挑星期</small></label>
+        <label class="radio-row"><input type="radio" name="repeatMode" value="custom" /><span class="rr-main">自定义哪几天</span><small>挑具体日期</small></label>
+      </div>
+
+      <div class="repeat-extra" id="repeatEveryN" hidden>
+        <label class="setting-field">每隔 <input id="repeatGapInput" type="number" min="2" max="60" value="2" /> 天</label>
+      </div>
+      <div class="repeat-extra" id="repeatWeekly" hidden>
+        <div class="weekday-row" id="weekdayRow">
+          <button type="button" class="wd" data-wd="1">一</button>
+          <button type="button" class="wd" data-wd="2">二</button>
+          <button type="button" class="wd" data-wd="3">三</button>
+          <button type="button" class="wd" data-wd="4">四</button>
+          <button type="button" class="wd" data-wd="5">五</button>
+          <button type="button" class="wd" data-wd="6">六</button>
+          <button type="button" class="wd" data-wd="7">日</button>
+        </div>
+      </div>
+      <div class="repeat-extra" id="repeatCustom" hidden>
+        <div class="custom-date-row">
+          <input type="date" id="repeatDateInput" aria-label="选择日期" />
+          <button type="button" class="pixel-btn" id="repeatAddDateBtn">添加</button>
+        </div>
+        <div class="date-chips" id="repeatDates"></div>
+      </div>
+
+      <div class="section-label"><span>时间范围</span></div>
+      <div class="range-row">
+        <label class="setting-field">开始时间 <input type="date" id="repeatStart" /></label>
+        <label class="setting-field">截止时间 <input type="date" id="repeatEnd" /></label>
+      </div>
+      <p class="settings-hint" id="repeatHint">选了重复，就会按开始～截止这段时间排；两个都不填就一直有效。</p>
+
+      <button class="pixel-btn primary wide" type="button" data-close="settingsOverlay">完成</button>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
   <div class="levelup" id="levelup">
     <h2>LEVEL UP</h2>
@@ -293,7 +353,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122707"></script>
+  <script src="app.js?v=2026122708"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
