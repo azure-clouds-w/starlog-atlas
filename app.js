@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122808';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122809';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -711,6 +711,7 @@
       task.focusSessionId = null;
       touchStreak();
       const gain = 10 + Math.min(Math.max(state.streak - 1, 0), 5);
+      const checkinBefore = state.checkinCount;
       const beforeLv = levelOf(state.stardust).lv;
       state.stardust += gain;
       state.checkinCount = Math.min(LUCK_CAP, state.checkinCount + 1);
@@ -725,6 +726,8 @@
         source: 'manual',
         levelBefore: beforeLv
       });
+      task.lastGain = gain;
+      task.checkinApplied = state.checkinCount > checkinBefore;
       const afterInfo = levelOf(state.stardust);
       saveState();
       render();
@@ -753,14 +756,19 @@
       }
       task.focusSessionId = null;
       const dustBefore = state.stardust;
-      state.stardust = Math.max(0, state.stardust - 10);
+      const back = Math.max(0, Number(task.lastGain) || 10);   // 按本次实发额回退，避免撤销后多出 1 星尘
+      state.stardust = Math.max(0, state.stardust - back);
+      if(task.checkinApplied){ state.checkinCount = Math.max(0, state.checkinCount - 1); }
+      task.lastGain = null;
+      task.checkinApplied = false;
       logLedger('task.undo', state.stardust - dustBefore, {
         taskId: task.id,
         task: String(task.text || ''),
         sessionId: sid,
         kind: state.dailyTasks.indexOf(task) >= 0 ? 'daily' : 'free',
         source: linkedSession ? 'focus.taskBonus' : 'manual',
-        note: linkedSession ? '撤销由专注自动完成的任务：回退该次 +10 任务奖励' : '撤销手动完成：扣回 10 星尘'
+        gain: -back,
+        note: linkedSession ? '撤销由专注自动完成的任务：回退该次任务奖励' : `撤销手动完成：扣回本次实发 ${back} 星尘`
       });
       saveState();
       render();
@@ -827,6 +835,18 @@
       if(task.done){ toggleTask(task); return; }
       if(timer.phase === 'focus' && timer.running){
         toast('正在观测中 · 先结束当前观测');
+        return;
+      }
+      // 没设置过专注（还没跑过一次计时）的任务：点一下 = 直接打勾
+      // 设置过的任务：点一下 = 进它自己的专注界面（沿用上次时长）
+      const preset = task.focusPreset;
+      if(!preset || !isFinite(Number(preset.minutes))){
+        toggleTask(task);
+        if(!state.timerHinted){
+          state.timerHinted = true;
+          saveState();
+          setTimeout(() => toast('想计时？点任务右边的 ⏱ 设时长'), 1100);
+        }
         return;
       }
       openTimer(task, kind);
@@ -1414,7 +1434,6 @@
       timer.customMode = !!preset.custom;
       if(timer.customMode){ $('customMin').value = m; setCustomPanel(true); }
     }
-    $('timerAutoHint').innerHTML = `完成后自动勾选 <strong>《${String(task.text || '').replace(/[<>&]/g, '')}》</strong>`;
     setCustomNote('输入 1～180 分钟，可用 ±5 微调；低于 3 分钟只记录专注时长。', false);
     renderFavorites();
     updateDurationChips();
@@ -2439,6 +2458,7 @@
     });
     if(taskBonus){
       state.stardust += taskBonus;
+      if(linkedTask){ linkedTask.lastGain = taskBonus; linkedTask.checkinApplied = false; }
       logLedger('task.auto-complete', taskBonus, {
         sessionId: completeSession ? completeSession.id : null,
         taskId: linkedTask ? linkedTask.id : null,
@@ -4000,7 +4020,7 @@
         levelRule: '每级门槛 = 60 × 当前等级；累计星尘到 60、180、360… 依次升到 2、3、4 级',
         dustRules: [
           { event: 'task.complete', formula: '10 + min(max(连续天数−1,0),5)', range: [10, 15], source: 'manual' },
-          { event: 'task.undo', formula: '扣回 10（取消完成；若来自专注自动完成，同时回退该会话 taskBonus）' },
+          { event: 'task.undo', formula: '扣回本次该任务实发额（含连续加成；若来自专注自动完成则回退 10，并同时标记该会话 taskBonusRevoked）' },
           { event: 'focus.complete', formula: '20 + 稀有加成（任务奖励另记一笔 task.auto-complete）' },
           { event: 'task.auto-complete', formula: '10（绑定任务的有效观测自动完成任务时单独入账）' },
           { event: 'focus.partial', formula: 'floor((20 + 稀有加成) × 完成比例)' },
