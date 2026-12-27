@@ -16,7 +16,11 @@
   <script>
     try{
       var __q = new URLSearchParams(location.search);
-      if(__q.get('mobile') === 'landscape'){
+      var __mobile = __q.get('mobile');
+      var __embedded = false;
+      try{ __embedded = window.top !== window.self; }catch(e){ __embedded = true; }
+      if(__embedded || __mobile){
+        // 嵌在 landscape.html 舞台里，或显式带了 ?mobile=…，一律按横版排版
         document.documentElement.classList.add('mobile-landscape');
       } else if(!__q.get('desktop') && window.top === window.self && isPhoneLike()){
         // 手机端一律进横版：任何入口（含直接打开 index.html）都跳到 landscape.html
@@ -31,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122801" />
+  <link rel="stylesheet" href="style.css?v=2026122802" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -347,7 +351,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122801"></script>
+  <script src="app.js?v=2026122802"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
