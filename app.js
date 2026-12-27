@@ -47,6 +47,7 @@
   const MAX_ROUNDS = 10;
   const MAX_FAVORITES = 8;
   const MAX_FOCUS_SESSIONS = 1000;
+  const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
 
   /* ---------- 1. 小工具 ---------- */
@@ -109,6 +110,7 @@
       ],
       history: {},
       focusSessions: [],
+      ledger: [],
       codex: {},
       chartCollected: {},
       chartTarget: null,
@@ -133,6 +135,10 @@
         s.checkinCount = clampInt(s.checkinCount, 0, LUCK_CAP, 0);
         if(!Array.isArray(s.focusSessions)) s.focusSessions = [];
         s.focusSessions = s.focusSessions.filter(x => x && typeof x === 'object').slice(-MAX_FOCUS_SESSIONS);
+        if(!Array.isArray(s.ledger)) s.ledger = [];
+        s.ledger = s.ledger
+          .filter(x => x && typeof x === 'object' && isFinite(Number(x.delta)))
+          .slice(-MAX_LEDGER);
 
         // 计时设置：与存档一起持久化（旧存档缺省时补全）
         s.timerSettings = Object.assign(freshTimerSettings(), (s.timerSettings && typeof s.timerSettings === 'object') ? s.timerSettings : {});
@@ -526,6 +532,15 @@
       const beforeLv = levelOf(state.stardust).lv;
       state.stardust += gain;
       state.checkinCount = Math.min(LUCK_CAP, state.checkinCount + 1);
+      logLedger('task.complete', gain, {
+        taskId: task.id,
+        task: String(task.text || ''),
+        kind: state.dailyTasks.indexOf(task) >= 0 ? 'daily' : 'free',
+        streak: state.streak,
+        base: 10,
+        streakBonus: gain - 10,
+        levelBefore: beforeLv
+      });
       const afterInfo = levelOf(state.stardust);
       saveState();
       render();
@@ -541,7 +556,13 @@
     }else{
       task.done = false;
       if(task.pt){ task.pt = 0; removeStarPoint(); } // 取消完成，收回这颗星点
+      const dustBefore = state.stardust;
       state.stardust = Math.max(0, state.stardust - 10);
+      logLedger('task.undo', state.stardust - dustBefore, {
+        taskId: task.id,
+        task: String(task.text || ''),
+        kind: state.dailyTasks.indexOf(task) >= 0 ? 'daily' : 'free'
+      });
       saveState();
       render();
       beep(300, .08, 'sine', .04);
@@ -1072,7 +1093,7 @@
   function openOverlay(id){ $(id).classList.add('open'); }
   function closeOverlay(id){
     if(id === 'timerOverlay' && timer.phase === 'focus' && timer.running){
-      exitFocusMidway();                 // 中途退出：按完成比例结算 / 硬核清零
+      exitFocusMidway('overlay-close');  // 关闭弹层：按完成比例结算 / 硬核清零
       return;
     }
     $(id).classList.remove('open');
@@ -1787,7 +1808,7 @@
   });
 
   $('abandonBtn').addEventListener('click', () => {
-    if(timer.phase === 'focus') exitFocusMidway();
+    if(timer.phase === 'focus') exitFocusMidway('abandon');
   });
 
   function startBreak(sec){
@@ -1882,6 +1903,23 @@
   }
 
   /** 记录一次逐轮观测（项目、开始/结束时间、时长、结算方式） */
+  /* 星尘流水：任何一次余额变化都留痕，导出时可逐条核对 */
+  function logLedger(type, delta, meta){
+    const d = Math.round(Number(delta) || 0);
+    const now = Date.now();
+    const entry = Object.assign({
+      at: fmtDateTime(new Date(now)),
+      atIso: new Date(now).toISOString(),
+      type,
+      delta: d,
+      balanceAfter: Math.round(state.stardust)
+    }, meta || {});
+    if(!Array.isArray(state.ledger)) state.ledger = [];
+    state.ledger.push(entry);
+    if(state.ledger.length > MAX_LEDGER) state.ledger.splice(0, state.ledger.length - MAX_LEDGER);
+    return entry;
+  }
+
   function addFocusSession(opts = {}){
     const focusSec = Math.max(0, Math.floor(Number(opts.focusSeconds) || 0));
     if(focusSec <= 0) return null;
@@ -1913,7 +1951,15 @@
       completionPercent,
       pausedSeconds: Math.max(0, Math.round(pausedMs / 1000)),
       rewardDust: Math.max(0, Math.floor(Number(opts.rewardDust) || 0)),
-      evolutionPercent: Math.max(0, Math.round(Number(opts.evolutionPercent) || 0))
+      evolutionPercent: Math.max(0, Math.round(Number(opts.evolutionPercent) || 0)),
+      // 结束原因 / 是否算一次「有效观测」（>=3 分钟且有收益）
+      endReason: opts.endReason || 'unknown',
+      credited: opts.mode === 'complete' || opts.mode === 'partial',
+      valid: opts.valid != null
+        ? !!opts.valid
+        : (focusSec >= MIN_REWARD_SECONDS && (opts.mode === 'complete' || opts.mode === 'partial')),
+      taskDoneByThis: !!opts.taskDoneByThis,
+      quickExit: focusSec < 60            // 误触/秒退：低于 1 分钟单独标记
     };
 
     state.focusSessions.push(session);
@@ -1970,7 +2016,8 @@
         planetId: null,
         planetName: null,
         rewardDust: 0,
-        evolutionPercent: 0
+        evolutionPercent: 0,
+        endReason: 'too-short'
       });
       timer.cycleFocus += total;
       const hasMore = setupNextAfterRound();
@@ -1987,10 +2034,15 @@
     touchStreak();
 
     // 奖励：基础 20 + 稀有加成 + 顺手完成任务 +10
-    let gain = 20 + rar.bonus;
+    const baseGain = 20 + rar.bonus;
+    let gain = baseGain;
+    let taskBonus = 0;
+    let taskDoneByThis = false;
     if(timer.task && !timer.task.done){
       timer.task.done = true;
       gain += 10;
+      taskBonus = 10;
+      taskDoneByThis = true;
     }
     const beforeLv = levelOf(state.stardust).lv;
     state.stardust += gain;
@@ -2010,17 +2062,32 @@
     }
     const evo = addPlanetProgress(def.id, 1);
     recordFocusTime(total);
-    addFocusSession({
+    const completeSession = addFocusSession({
       mode: 'complete',
       focusSeconds: total,
       plannedSeconds: total,
       planetId: def.id,
       planetName: def.name,
       rewardDust: gain,
-      evolutionPercent: 100
+      evolutionPercent: 100,
+      endReason: 'completed',
+      valid: true,
+      taskDoneByThis
     });
     timer.cycleFocus += total;
     timer.cycleDust += gain;
+    logLedger('focus.complete', gain, {
+      sessionId: completeSession ? completeSession.id : null,
+      project: completeSession ? completeSession.project : null,
+      taskId: completeSession ? completeSession.taskId : null,
+      planetId: def.id,
+      planetName: def.name,
+      rarity: def.rarity,
+      base: baseGain,
+      rarityBonus: rar.bonus,
+      taskBonus,
+      levelBefore: beforeLv
+    });
 
     const hasMore = setupNextAfterRound();
     saveState();
@@ -2033,7 +2100,7 @@
     showTimerResult(def, { mode: 'complete', rar, gain, isNew, evo, cycleDone: !hasMore, luckNote });
   }
 
-  function exitFocusMidway(){
+  function exitFocusMidway(reason){
     if(timer.phase !== 'focus' || !timer.running) return;
     timer.running = false;
     cancelAnimationFrame(timer.raf);
@@ -2069,7 +2136,8 @@
         planetId: null,
         planetName: null,
         rewardDust: 0,
-        evolutionPercent: 0
+        evolutionPercent: 0,
+        endReason: 'too-short'
       });
       saveState();
       render();
@@ -2088,7 +2156,8 @@
         planetId: def.id,
         planetName: def.name,
         rewardDust: 0,
-        evolutionPercent: 0
+        evolutionPercent: 0,
+        endReason: 'hardcore-exit'
       });
       saveState();
       render();
@@ -2104,7 +2173,7 @@
     state.stardust += gain;
     timer.cycleDust += gain;
     const evo = addPlanetProgress(def.id, ratio);
-    addFocusSession({
+    const partialSession = addFocusSession({
       mode: 'partial',
       focusSeconds: focusSec,
       plannedSeconds: total,
@@ -2112,7 +2181,19 @@
       planetId: def.id,
       planetName: def.name,
       rewardDust: gain,
-      evolutionPercent: ratio * 100
+      evolutionPercent: ratio * 100,
+      endReason: reason || 'manual-exit',
+      valid: focusSec >= MIN_REWARD_SECONDS
+    });
+    logLedger('focus.partial', gain, {
+      sessionId: partialSession ? partialSession.id : null,
+      project: partialSession ? partialSession.project : null,
+      taskId: partialSession ? partialSession.taskId : null,
+      planetId: def.id,
+      planetName: def.name,
+      rarity: def.rarity,
+      ratio: Math.round(ratio * 100),
+      levelBefore: beforeLv
     });
     saveState();
     render();
@@ -3017,7 +3098,7 @@
   renderLocalMusic();
 
   /* ---------- 13. JSON 导出 ---------- */
-  const AI_SCHEMA = 'starlog.ai.v1';
+  const AI_SCHEMA = 'starlog.ai.v2';
   const AI_HISTORY_DAYS_IN_SUMMARY = 14;
   function fmtDateTime(d = new Date()){
     return `${dateStr(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -3059,7 +3140,16 @@
         completionPercent: Math.max(0, Math.min(100, Math.round(Number(s.completionPercent) || 0))),
         pausedSeconds: Math.max(0, Math.round(Number(s.pausedSeconds) || 0)),
         rewardDust: Math.max(0, Math.round(Number(s.rewardDust) || 0)),
-        evolutionPercent: Math.max(0, Math.min(100, Math.round(Number(s.evolutionPercent) || 0)))
+        evolutionPercent: Math.max(0, Math.min(100, Math.round(Number(s.evolutionPercent) || 0))),
+        endReason: s.endReason || 'unknown',
+        credited: s.credited != null
+          ? !!s.credited
+          : (s.mode === 'complete' || s.mode === 'partial'),
+        valid: s.valid != null
+          ? !!s.valid
+          : (Math.max(0, Number(s.focusSeconds) || 0) >= MIN_REWARD_SECONDS && (s.mode === 'complete' || s.mode === 'partial')),
+        taskDoneByThis: !!s.taskDoneByThis,
+        quickExit: Math.max(0, Number(s.focusSeconds) || 0) < 60
       }))
       .sort((a, b) => String(a.startedAtIso || a.startedAt || '').localeCompare(String(b.startedAtIso || b.startedAt || '')));
   }
@@ -3147,6 +3237,77 @@
       return acc;
     }, {});
 
+    /* ---- v2 新增：有效观测 / 尝试、按任务聚合、星尘流水 ---- */
+    const attempts = sessions.slice();
+    const validSessions = sessions.filter(x => x.valid);
+    const validSeconds = validSessions.reduce((n, x) => n + x.focusSeconds, 0);
+    const attemptSeconds = sessions.reduce((n, x) => n + x.focusSeconds, 0);
+    const endReasons = sessions.reduce((acc, x) => {
+      const k = x.endReason || 'unknown';
+      acc[k] = (acc[k] || 0) + 1;
+      return acc;
+    }, {});
+    const validRate = sessions.length ? Math.round(validSessions.length / sessions.length * 1000) / 10 : 0;
+
+    const byTaskMap = new Map();
+    for(const x of sessions){
+      const key = x.project || '未关联任务';
+      let t = byTaskMap.get(key);
+      if(!t){
+        t = { project: key, taskId: x.taskId, taskKind: x.taskKind, attempts: 0, validCount: 0, attemptSeconds: 0, validSeconds: 0, dust: 0, lastAtIso: x.startedAtIso };
+        byTaskMap.set(key, t);
+      }
+      t.attempts += 1;
+      t.attemptSeconds += x.focusSeconds;
+      t.dust += x.rewardDust;
+      if(x.valid){ t.validCount += 1; t.validSeconds += x.focusSeconds; }
+      if(x.startedAtIso && (!t.lastAtIso || x.startedAtIso > t.lastAtIso)) t.lastAtIso = x.startedAtIso;
+      if(t.taskId == null && x.taskId) t.taskId = x.taskId;
+    }
+    const byTask = Array.from(byTaskMap.values()).map(t => ({
+      project: t.project,
+      taskId: t.taskId,
+      taskKind: t.taskKind,
+      attempts: t.attempts,
+      validCount: t.validCount,
+      attemptMinutes: Math.round(t.attemptSeconds / 60 * 10) / 10,
+      validMinutes: Math.round(t.validSeconds / 60 * 10) / 10,
+      dust: t.dust,
+      validRate: t.attempts ? Math.round(t.validCount / t.attempts * 1000) / 10 : 0,
+      lastSessionAt: t.lastAtIso || null
+    })).sort((a, b) => b.validMinutes - a.validMinutes || b.attemptMinutes - a.attemptMinutes);
+
+    const taskDetail = []
+      .concat(orderedTasks(state.dailyTasks).map(t => ({ t, kind: 'daily' })))
+      .concat(orderedTasks(state.tasks).map(t => ({ t, kind: 'free' })))
+      .map(({ t, kind }) => {
+        const stat = byTaskMap.get(String(t.text || '').trim());
+        return {
+          id: t.id,
+          text: t.text,
+          kind,
+          done: !!t.done,
+          repeat: t.repeat ? Object.assign({}, t.repeat) : null,
+          focus: stat ? {
+            attempts: stat.attempts,
+            validCount: stat.validCount,
+            validMinutes: Math.round(stat.validSeconds / 60 * 10) / 10,
+            dust: stat.dust,
+            lastSessionAt: stat.lastAtIso || null
+          } : { attempts: 0, validCount: 0, validMinutes: 0, dust: 0, lastSessionAt: null }
+        };
+      });
+
+    const ledgerEntries = Array.isArray(state.ledger) ? state.ledger.slice() : [];
+    const ledgerDelta = ledgerEntries.reduce((n, e) => n + (Math.round(Number(e.delta) || 0)), 0);
+    const ledgerByType = ledgerEntries.reduce((acc, e) => {
+      const k = e.type || 'unknown';
+      acc[k] = acc[k] || { count: 0, delta: 0 };
+      acc[k].count += 1;
+      acc[k].delta += Math.round(Number(e.delta) || 0);
+      return acc;
+    }, {});
+
     return {
       schema: AI_SCHEMA,
       app: 'StarLog 星图志',
@@ -3160,7 +3321,16 @@
         streakDays: state.streak,
         lastActive: state.lastActive,
         checkinCount: state.checkinCount,
-        rarityPercent: rarityPercent()
+        rarityPercent: rarityPercent(),
+        xpModel: {
+          note: '星尘即经验值：没有独立的经验条，等级完全由累计星尘决定',
+          dust: state.stardust,
+          level: info.lv,
+          xpIntoLevel: info.cur,
+          xpNeedForThisLevel: info.need,
+          xpToNextLevel: Math.max(0, info.need - info.cur),
+          rule: '升到第 N 级需要累计 60×(1+2+…+(N−1)) 星尘；每级新增门槛 = 60 × 当前等级'
+        }
       },
       today: {
         date: dateStr(),
@@ -3180,7 +3350,53 @@
         // 升级前只有每日汇总，这部分时长没有项目与时间段明细
         untrackedSeconds: Math.max(0, focusSeconds - sessionSeconds),
         projects,
-        sessions
+        sessions,
+        // 尝试 vs 有效观测：1 秒、9 秒这类记录保留，但不计入有效
+        attemptCount: sessions.length,
+        validCount: validSessions.length,
+        validRate,
+        attemptSeconds,
+        validSeconds,
+        attemptMinutes: Math.round(attemptSeconds / 60 * 10) / 10,
+        validMinutes: Math.round(validSeconds / 60 * 10) / 10,
+        validDefinition: `专注时长 ≥ ${MIN_REWARD_SECONDS} 秒（3 分钟）且正常结算（complete / partial）才算一次有效观测`,
+        endReasons,
+        byTask,
+        validSessions: validSessions,
+        attempts
+      },
+      tasks: {
+        total: state.dailyTasks.length + state.tasks.length,
+        done: totalDone(),
+        detail: taskDetail,
+        note: '任务带 repeat 说明是排期任务；focus 为该任务绑定专注的聚合（尝试 / 有效 / 星尘）'
+      },
+      economy: {
+        currency: '星尘',
+        levelRule: '每级门槛 = 60 × 当前等级；累计星尘到 60、180、360… 依次升到 2、3、4 级',
+        dustRules: [
+          { event: 'task.complete', formula: '10 + min(max(连续天数−1,0),5)', range: [10, 15] },
+          { event: 'task.undo', formula: '扣回 10（取消完成）' },
+          { event: 'focus.complete', formula: '20 + 稀有加成 + 顺手完成任务 10' },
+          { event: 'focus.partial', formula: 'floor((20 + 稀有加成) × 完成比例)' },
+          { event: 'focus.low', formula: '0（不足 3 分钟只记录时长）' },
+          { event: 'focus.hardcore', formula: '0（硬核模式中途退出清零）' }
+        ],
+        rarityBonus: { common: 10, uncommon: 25, rare: 50, legendary: 100 },
+        minRewardSeconds: MIN_REWARD_SECONDS,
+        luckCap: LUCK_CAP,
+        luckRules: '普通 +1 · 少见 −1 · 稀有 / 传说清零，上限 6'
+      },
+      ledger: {
+        openings: {
+          note: 'earlyBalance 是流水功能上线前就已有的余额（无明细）；之后每一笔都能对上',
+          earlyBalance: Math.max(0, Math.round(state.stardust) - ledgerDelta)
+        },
+        closingBalance: Math.round(state.stardust),
+        totalDelta: ledgerDelta,
+        count: ledgerEntries.length,
+        byType: ledgerByType,
+        entries: ledgerEntries
       },
       history,
       observation: {
@@ -3236,6 +3452,8 @@
     lines.push(`- 连续打卡：${p.streakDays} 天 · 累计打卡 ${p.checkinCount} 次 · 星运稀有率 ${p.rarityPercent}%`);
     lines.push(`- 专注：累计 ${f.totalMinutes} 分钟 · 活跃 ${f.activeDays} 天 · 今日记录 ${snap.hasHistoryToday ? '有' : '无'}`);
     lines.push(`- 逐次观测：已记录 ${f.sessionCount} 次${f.untrackedSeconds > 0 ? `（另有 ${Math.round(f.untrackedSeconds / 60)} 分钟为升级前的每日汇总，无项目/时间段明细）` : ''}`);
+    lines.push(`- 有效观测：${f.validCount}/${f.attemptCount} 次已计入奖励（${f.validMinutes} 分钟，有效率 ${f.validRate}%）；其余为不足 3 分钟的尝试或硬核清零`);
+    lines.push(`- 星尘流水：${snap.ledger.count} 笔 · 开账 ${snap.ledger.openings.earlyBalance} → 当前 ${snap.ledger.closingBalance}（星尘 = 经验值，等级由累计星尘决定）`);
     lines.push(`- 收藏：星球 ${c.planetsOwned}/${c.planetsTotal} · 星座图鉴 ${c.chartsCollected}/${c.chartsTotal} · 当前星点 ${c.chartPoints}/5`);
     lines.push('');
     lines.push('## 今日任务（' + t.done + '/' + t.total + '）');
