@@ -307,6 +307,7 @@
     // 合并进度：每日固定 + 今日自由算在一起
     const allTotal = state.dailyTasks.length + state.tasks.length;
     const allDone = state.dailyTasks.filter(t => t.done).length + state.tasks.filter(t => t.done).length;
+    $('empty').classList.toggle('show', allTotal === 0);
     $('progText').textContent = `${allDone}/${allTotal}`;
     $('bar').style.width = allTotal ? `${(allDone / allTotal) * 100}%` : '0%';
 
