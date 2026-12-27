@@ -11,6 +11,7 @@
   const STARCHART_CATALOG = window.STARCHART_CATALOG || [];
 
   const KEY = 'starlog.v2';
+  const LUCK_CAP = 6;                      // 星运上限（超出不再提升稀有率）
   const OLD_KEY = 'starlog.v1';
 
   const TITLES = [
@@ -124,6 +125,7 @@
         if(!s.history || typeof s.history !== 'object') s.history = {};
         if(!s.codex || typeof s.codex !== 'object') s.codex = {};
         if(!s.planetProgress || typeof s.planetProgress !== 'object' || Array.isArray(s.planetProgress)) s.planetProgress = {};
+        s.checkinCount = clampInt(s.checkinCount, 0, LUCK_CAP, 0);
         if(!Array.isArray(s.focusSessions)) s.focusSessions = [];
         s.focusSessions = s.focusSessions.filter(x => x && typeof x === 'object').slice(-MAX_FOCUS_SESSIONS);
 
@@ -225,12 +227,12 @@
 
   /* ---------- 3. 星运 / 稀有概率 ---------- */
   function rarityWeights(){
-    const luck = Math.min(state.checkinCount, 50);
+    const luck = Math.min(state.checkinCount, LUCK_CAP);
     const w = {
-      common: Math.max(30, 68 - luck * 0.52),
+      common: Math.max(36, 68 - luck * 3.6),
       uncommon: 24,
-      rare: 7 + luck * 0.4,
-      legendary: 1 + luck * 0.12
+      rare: 7 + luck * 2.8,
+      legendary: 1 + luck * 0.8
     };
     const sum = w.common + w.uncommon + w.rare + w.legendary;
     return { w, sum };
@@ -467,7 +469,7 @@
       ['打卡天数', `${daysActive} 天`],
       ['完成任务', `${totalChecks} 项`],
       ['专注时长', `${Math.round(totalFocus / 60)} 分钟`],
-      ['星运值', `${state.checkinCount} · 稀有率 ${rarityPercent()}%`]
+      ['星运值', `${Math.min(state.checkinCount, LUCK_CAP)}/${LUCK_CAP} · 稀有率 ${rarityPercent()}%`]
     ];
     for(const [k, v] of parts){
       const div = document.createElement('div');
@@ -518,7 +520,7 @@
       const gain = 10 + Math.min(Math.max(state.streak - 1, 0), 5);
       const beforeLv = levelOf(state.stardust).lv;
       state.stardust += gain;
-      state.checkinCount += 1;
+      state.checkinCount = Math.min(LUCK_CAP, state.checkinCount + 1);
       const afterInfo = levelOf(state.stardust);
       saveState();
       render();
@@ -1613,7 +1615,17 @@
       grid.appendChild(btn);
     }
 
-    $('luckLabel').textContent = `星运 ${state.checkinCount} · 稀有概率 ${rarityPercent()}%`;
+    const luckShow = Math.min(state.checkinCount, LUCK_CAP);
+    $('luckLabel').textContent = `星运 ${luckShow}/${LUCK_CAP} · 稀有概率 ${rarityPercent()}% ⓘ`;
+    $('luckLabel').title = '普通 +1 · 少见 −1 · 稀有 / 传说 清零';
+  }
+
+  const luckTapEl = $('luckLabel');
+  if(luckTapEl){
+    luckTapEl.classList.add('luck-tap');
+    luckTapEl.addEventListener('click', () => {
+      toast('星运越高越容易刷出稀有；普通 +1 · 少见 −1 · 稀有/传说 清零 · 上限 6');
+    });
   }
 
   $('planetGrid').addEventListener('click', e => {
@@ -1986,8 +1998,10 @@
     }else if(def.rarity === 'rare' || def.rarity === 'legendary'){
       state.checkinCount = 0;
       luckNote = '星运重置为 0';
-    }else{
+    }else if(state.checkinCount < LUCK_CAP){
       state.checkinCount += 1;
+    }else{
+      luckNote = '星运已满';
     }
     const evo = addPlanetProgress(def.id, 1);
     recordFocusTime(total);
