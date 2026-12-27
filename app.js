@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122810';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122811';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -576,9 +576,20 @@
 
   /** 每日固定与今日自由合成一条列表：每日在前，今日在后 */
   function renderMergedTasks(ul, daily, free){
+    const keepScroll = ul.scrollTop;   // 列表重建会重置滚动位置，先记下来，避免整页跳回顶部
     ul.innerHTML = '';
-    daily.forEach(t => ul.appendChild(makeTaskRow(t, 'daily')));
-    free.forEach(t => ul.appendChild(makeTaskRow(t, 'free')));
+    // 每日 / 自由任务各自已「未完成在前」，这里再整体收一次：
+    // 所有未完成（每日在前、自由在后）→ 所有已完成（同样每日在前），
+    // 保证任何一条完成的任务都沉到列表最底部，不会卡在自由任务中间。
+    const pendingDaily = daily.filter(t => !t.done);
+    const pendingFree = free.filter(t => !t.done);
+    const doneDaily = daily.filter(t => t.done);
+    const doneFree = free.filter(t => t.done);
+    pendingDaily.forEach(t => ul.appendChild(makeTaskRow(t, 'daily')));
+    pendingFree.forEach(t => ul.appendChild(makeTaskRow(t, 'free')));
+    doneDaily.forEach(t => ul.appendChild(makeTaskRow(t, 'daily')));
+    doneFree.forEach(t => ul.appendChild(makeTaskRow(t, 'free')));
+    ul.scrollTop = keepScroll;
   }
 
   function syncHistory(){
