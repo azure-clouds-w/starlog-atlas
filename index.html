@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122806" />
+  <link rel="stylesheet" href="style.css?v=2026122808" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -188,6 +188,7 @@
         <div class="section-label label-row">
           <span>②</span>
           <button id="settingsBtn" class="settings-btn" type="button">观测设置</button>
+          <span class="timer-auto-hint" id="timerAutoHint">完成后自动勾选任务</span>
         </div>
 
         <div id="planetSection">
@@ -351,7 +352,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122806"></script>
+  <script src="app.js?v=2026122808"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
