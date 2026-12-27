@@ -416,8 +416,6 @@ main{
 .custom-row .unit{ font-size: 11px; color: var(--muted); }
 #customSaveBtn{ margin-left: auto; padding: 8px 10px; font-size: 10px; }
 .custom-note{ margin-top: 8px; font-size: 11px; line-height: 1.6; color: var(--muted); }
-.timer-auto-hint{ margin-left: auto; min-width: 0; max-width: 62%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; line-height: 1.3; color: var(--muted); letter-spacing: .2px; white-space: nowrap; }
-.timer-auto-hint strong{ color: var(--cyan, #7fe3ff); font-weight: normal; }
 .custom-note.warn{ color: var(--gold); }
 .fav-row{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .fav-item{
