@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122804';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122805';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -162,6 +162,65 @@
             // 从未记过账：把纪元推到最早，让历史会话全部走回填，期初 = 余额 − 回填合计
             : { atIso: '1970-01-01T00:00:00.000Z', balanceBefore: null, reason: 'no-ledger-history' };
         }
+        // 旧会话结构补全：由 planetId + rewardDust 反推星尘构成；明确「历史会话不追溯自动完成任务」
+        (function upgradeLegacySessions(){
+          const bonusOf = rarity => {
+            const r = RARITY && RARITY[rarity];
+            return r && isFinite(Number(r.bonus)) ? Number(r.bonus) : null;
+          };
+          s.focusSessions.forEach(sess => {
+            if(!sess || typeof sess !== 'object') return;
+            if(!sess.dustBreakdown){
+              const totalDust = Math.max(0, Math.round(Number(sess.rewardDust) || 0));
+              const def = sess.planetId ? getPlanet(sess.planetId) : null;
+              const rarity = def ? def.rarity : null;
+              const rarityBonus = rarity ? bonusOf(rarity) : null;
+              let baseDust = 0, rb = 0, tb = 0;
+              if(totalDust > 0 && rarityBonus != null && totalDust >= 20 + rarityBonus){
+                baseDust = 20;
+                rb = rarityBonus;
+                tb = totalDust - baseDust - rb;   // 旧版本把「顺手完成任务」的 10 直接并进了奖励
+              }else if(totalDust > 0){
+                baseDust = Math.min(20, totalDust);
+                rb = Math.max(0, totalDust - baseDust);
+              }
+              sess.dustBreakdown = { baseDust, rarityBonus: rb, taskBonus: tb, totalDust, source: 'reconstructed' };
+              sess.legacy = true;
+            }
+            if(sess.endReason == null || sess.endReason === 'unknown'){
+              sess.endReason = 'legacy-unknown';
+            }
+            if(!sess.endReasonSource){
+              sess.endReasonSource = sess.recovered ? 'heartbeat'
+                : (/^legacy/.test(sess.endReason) ? 'legacy' : 'recorded');
+            }
+            if(sess.endReasonRecoverable == null) sess.endReasonRecoverable = !!sess.recovered;
+            if(!sess.endReasonNote && sess.endReasonSource === 'legacy'){
+              sess.endReasonNote = '旧版本没有记录真实结束原因，不能据此判断是手动退出还是系统异常';
+            }
+            if(!sess.taskLink){
+              const bd = sess.dustBreakdown;
+              sess.taskLink = {
+                taskId: sess.taskId || null,
+                text: sess.project || null,
+                linked: !!sess.taskId,
+                alreadyDoneAtStart: null,          // 旧数据无从判断
+                autoCompleteEnabled: true,         // 规则允许
+                autoCompleted: false,              // 迁移本身不执行自动完成
+                completedByThis: false,
+                undoneAfter: false,
+                completionEligible: false,         // 历史会话不参与完成判定
+                completionSkippedReason: 'legacy-session-not-migrated',
+                legacyBackfill: true,
+                progressSeconds: Math.max(0, Math.round(Number(sess.focusSeconds) || 0)),
+                // 反推：旧版本当时是否已经自动完成并给过 +10（只是推断，不改任务状态）
+                inferredLegacyAutoCompleted: bd.taskBonus > 0 ? true : null,
+                inferredLegacyTaskBonus: bd.taskBonus > 0 ? bd.taskBonus : 0
+              };
+            }
+          });
+        })();
+
         // 回填：纪元之后产生、却没有流水记录的会话（旧版本只加余额不记流水）
         (function backfillLedger(){
           const known = new Set();
@@ -175,6 +234,9 @@
             const endedMs = Date.parse(sess.endedAtIso || sess.startedAtIso || '') || 0;
             if(epochMs && endedMs && endedMs < epochMs) return;
             known.add(sess.id);
+            const bd = sess.dustBreakdown || { baseDust: 0, rarityBonus: 0, taskBonus: 0, totalDust: dust };
+            const pdef = sess.planetId ? getPlanet(sess.planetId) : null;
+            const prarity = pdef ? pdef.rarity : null;
             s.ledgerBackfill.push({
               type: 'focus.backfill',
               category: 'focus',
@@ -182,10 +244,23 @@
               atIso: sess.endedAtIso || sess.startedAtIso || new Date().toISOString(),
               delta: dust,
               sessionId: sess.id,
+              taskId: sess.taskId || null,
               project: sess.project || '未关联任务',
+              planetId: sess.planetId || null,
+              planetName: sess.planetName || (pdef ? pdef.name : null),
+              rarity: prarity,
+              rarityLabel: prarity && RARITY && RARITY[prarity] ? RARITY[prarity].label : null,
+              baseDust: bd.baseDust,
+              rarityBonus: bd.rarityBonus,
+              taskBonus: bd.taskBonus,
+              totalDust: bd.totalDust != null ? bd.totalDust : dust,
+              dustBreakdownSource: bd.source || 'reconstructed',
+              taskAutoCompletedInferred: sess.taskLink ? sess.taskLink.inferredLegacyAutoCompleted : null,
+              migrationId: 'backfill:' + sess.id,
+              migratedAtIso: new Date().toISOString(),
               source: 'reconstructed',
               balanceAfter: null,
-              note: '旧版本结算：星尘已进余额但没记流水，导出时按会话回填'
+              note: '旧版本已结算并发放过星尘（含并进奖励里的 +10 任务奖励）；这里只回填流水，不补完成任务、不重复发奖'
             });
           });
         })();
@@ -218,9 +293,12 @@
             completionPercent: plannedSec > 0 ? Math.round(clamp01(elapsedSec / plannedSec) * 100) : 100,
             pausedSeconds: 0,
             rewardDust: 0,
-            dustBreakdown: { base: 0, rarityBonus: 0, taskBonus: 0 },
+            dustBreakdown: { baseDust: 0, rarityBonus: 0, taskBonus: 0, totalDust: 0, source: 'recorded' },
             evolutionPercent: 0,
             endReason: 'system-kill',
+            endReasonSource: 'heartbeat',
+            endReasonRecoverable: false,
+            endReasonNote: '进程被杀或切后台未正常结算，由 5 秒心跳快照恢复时长',
             credited: false,
             valid: false,
             taskDoneByThis: false,
@@ -2096,6 +2174,9 @@
     const linkedTask = timer.task || null;
     const rewardDust = Math.max(0, Math.floor(Number(opts.rewardDust) || 0));
     const bd = opts.dustBreakdown && typeof opts.dustBreakdown === 'object' ? opts.dustBreakdown : {};
+    const bdBase = Math.max(0, Math.round(Number(bd.baseDust != null ? bd.baseDust : bd.base) || 0));
+    const bdRarity = Math.max(0, Math.round(Number(bd.rarityBonus) || 0));
+    const bdTask = Math.max(0, Math.round(Number(bd.taskBonus) || 0));
     const session = {
       id: opts.id || uid(),
       date: dateStr(new Date(startedAtMs)),
@@ -2116,9 +2197,11 @@
       rewardDust,
       // 星尘构成：基础 / 稀有加成 / 顺手完成任务，便于与流水逐项核对
       dustBreakdown: {
-        base: Math.max(0, Math.round(Number(bd.base) || 0)),
-        rarityBonus: Math.max(0, Math.round(Number(bd.rarityBonus) || 0)),
-        taskBonus: Math.max(0, Math.round(Number(bd.taskBonus) || 0))
+        baseDust: bdBase,
+        rarityBonus: bdRarity,
+        taskBonus: bdTask,
+        totalDust: rewardDust,
+        source: bd.source || 'recorded'
       },
       evolutionPercent: Math.max(0, Math.round(Number(opts.evolutionPercent) || 0)),
       // 结束原因 / 是否算一次「有效观测」（>=3 分钟且有收益）
@@ -2128,17 +2211,32 @@
         ? !!opts.valid
         : (focusSec >= MIN_REWARD_SECONDS && (opts.mode === 'complete' || opts.mode === 'partial')),
       taskDoneByThis: !!opts.taskDoneByThis,
-      // 任务关联的完整语义（替代单一布尔）
-      taskLink: {
-        taskId: linkedTask ? linkedTask.id : null,
-        text: linkedTask ? String(linkedTask.text || '') : null,
-        linked: !!linkedTask,
-        alreadyDoneAtStart: !!opts.taskAlreadyDone,
-        completedByThis: !!opts.taskDoneByThis,
-        undoneAfter: false,
-        autoComplete: true,               // 当前产品规则：绑定任务的有效专注会自动完成任务
-        progressSeconds: focusSec
-      },
+      // 任务关联：把「规则是否允许」「这次是否真的执行了」拆成两个字段，避免一个布尔两头猜
+      taskLink: (function(){
+        const mode = opts.mode || 'complete';
+        const eligible = mode === 'complete' && focusSec >= MIN_REWARD_SECONDS && !!linkedTask;
+        let skipped = opts.completionSkippedReason || null;
+        if(!skipped && !opts.taskDoneByThis){
+          if(!linkedTask) skipped = 'not-linked';
+          else if(mode === 'partial') skipped = 'partial-not-auto';
+          else if(mode !== 'complete' || focusSec < MIN_REWARD_SECONDS) skipped = 'not-valid';
+          else if(opts.taskAlreadyDone) skipped = 'task-already-done';
+        }
+        return {
+          taskId: linkedTask ? linkedTask.id : null,
+          text: linkedTask ? String(linkedTask.text || '') : null,
+          linked: !!linkedTask,
+          alreadyDoneAtStart: opts.taskAlreadyDone == null ? null : !!opts.taskAlreadyDone,
+          autoCompleteEnabled: true,          // 规则：绑定任务的有效观测允许自动完成
+          autoCompleted: !!opts.taskDoneByThis, // 本次会话实际是否执行了自动完成
+          completedByThis: !!opts.taskDoneByThis, // 向下兼容字段
+          undoneAfter: false,
+          completionEligible: !!eligible,
+          completionSkippedReason: skipped,
+          legacyBackfill: !!opts.legacy,
+          progressSeconds: focusSec
+        };
+      })(),
       quickExit: focusSec < 60            // 误触/秒退：低于 1 分钟单独标记
     };
     if(opts.taskBonusRevoked) session.taskBonusRevoked = true;
@@ -2257,7 +2355,7 @@
       planetId: def.id,
       planetName: def.name,
       rewardDust: gain,
-      dustBreakdown: { base: 20, rarityBonus, taskBonus },
+      dustBreakdown: { baseDust: 20, rarityBonus, taskBonus, totalDust: gain, source: 'recorded' },
       evolutionPercent: 100,
       endReason: 'completed',
       valid: true,
@@ -2340,7 +2438,7 @@
         planetId: null,
         planetName: null,
         rewardDust: 0,
-        dustBreakdown: { base: 0, rarityBonus: 0, taskBonus: 0 },
+        dustBreakdown: { baseDust: 0, rarityBonus: 0, taskBonus: 0, totalDust: 0, source: 'recorded' },
         evolutionPercent: 0,
         endReason: 'too-short',
         taskAlreadyDone: !!(timer.task && timer.task.done)
@@ -2369,7 +2467,7 @@
         planetId: def.id,
         planetName: def.name,
         rewardDust: 0,
-        dustBreakdown: { base: 0, rarityBonus: 0, taskBonus: 0 },
+        dustBreakdown: { baseDust: 0, rarityBonus: 0, taskBonus: 0, totalDust: 0, source: 'recorded' },
         evolutionPercent: 0,
         endReason: 'hardcore-exit',
         taskAlreadyDone: !!(timer.task && timer.task.done)
@@ -2402,7 +2500,7 @@
       planetId: def.id,
       planetName: def.name,
       rewardDust: gain,
-      dustBreakdown: { base: partialBase, rarityBonus: gain - partialBase, taskBonus: 0 },
+      dustBreakdown: { baseDust: partialBase, rarityBonus: gain - partialBase, taskBonus: 0, totalDust: gain, source: 'recorded' },
       evolutionPercent: ratio * 100,
       endReason: reason || 'manual-exit',
       valid: focusSec >= MIN_REWARD_SECONDS,
@@ -3369,15 +3467,21 @@
         rewardDust: Math.max(0, Math.round(Number(s.rewardDust) || 0)),
         dustBreakdown: s.dustBreakdown && typeof s.dustBreakdown === 'object'
           ? {
-              base: Math.max(0, Math.round(Number(s.dustBreakdown.base) || 0)),
+              baseDust: Math.max(0, Math.round(Number(s.dustBreakdown.baseDust != null ? s.dustBreakdown.baseDust : s.dustBreakdown.base) || 0)),
               rarityBonus: Math.max(0, Math.round(Number(s.dustBreakdown.rarityBonus) || 0)),
-              taskBonus: Math.max(0, Math.round(Number(s.dustBreakdown.taskBonus) || 0))
+              taskBonus: Math.max(0, Math.round(Number(s.dustBreakdown.taskBonus) || 0)),
+              totalDust: Math.max(0, Math.round(Number(s.dustBreakdown.totalDust != null ? s.dustBreakdown.totalDust : s.rewardDust) || 0)),
+              source: s.dustBreakdown.source || 'recorded'
             }
           : null,
+        dustBreakdownSource: s.dustBreakdown ? (s.dustBreakdown.source || 'recorded') : null,
         taskBonusRevoked: !!s.taskBonusRevoked,
         effectiveDust: Math.max(0, Math.round(Number(s.rewardDust) || 0) - (s.taskBonusRevoked ? 10 : 0)),
         evolutionPercent: Math.max(0, Math.min(100, Math.round(Number(s.evolutionPercent) || 0))),
         endReason: s.endReason || 'legacy-unknown',
+        endReasonSource: s.endReasonSource || (/^legacy/.test(s.endReason || '') ? 'legacy' : 'recorded'),
+        endReasonRecoverable: s.endReasonRecoverable != null ? !!s.endReasonRecoverable : /^legacy/.test(s.endReason || '') ? false : true,
+        endReasonNote: s.endReasonNote || (/^legacy/.test(s.endReason || '') ? '旧版本没有记录真实结束原因，不能据此判断是手动退出还是系统异常' : null),
         // 没有星尘构成 = 旧版本写入（v3 起每条会话都会带 dustBreakdown）
         legacy: !!s.legacy || !s.dustBreakdown,
         recovered: !!s.recovered,
@@ -3388,27 +3492,29 @@
           ? !!s.valid
           : (Math.max(0, Number(s.focusSeconds) || 0) >= MIN_REWARD_SECONDS && (s.mode === 'complete' || s.mode === 'partial')),
         taskDoneByThis: !!(s.taskLink ? (s.taskLink.completedByThis && !s.taskLink.undoneAfter) : s.taskDoneByThis),
-        taskLink: s.taskLink && typeof s.taskLink === 'object'
-          ? {
-              taskId: s.taskLink.taskId || null,
-              text: s.taskLink.text || null,
-              linked: !!s.taskLink.linked,
-              alreadyDoneAtStart: !!s.taskLink.alreadyDoneAtStart,
-              completedByThis: !!s.taskLink.completedByThis,
-              undoneAfter: !!s.taskLink.undoneAfter,
-              autoComplete: s.taskLink.autoComplete !== false,
-              progressSeconds: Math.max(0, Math.round(Number(s.taskLink.progressSeconds) || 0))
-            }
-          : {
-              taskId: s.taskId || null,
-              text: s.project || null,
-              linked: !!s.taskId,
-              alreadyDoneAtStart: false,
-              completedByThis: !!s.taskDoneByThis,
-              undoneAfter: false,
-              autoComplete: true,
-              progressSeconds: Math.max(0, Math.round(Number(s.focusSeconds) || 0))
-            },
+        taskLink: (function(){
+          const tl = (s.taskLink && typeof s.taskLink === 'object') ? s.taskLink : null;
+          const legacyLink = !tl;
+          return {
+            taskId: (tl ? tl.taskId : s.taskId) || null,
+            text: tl ? (tl.text || null) : (s.project || null),
+            linked: tl ? !!tl.linked : !!s.taskId,
+            alreadyDoneAtStart: tl && tl.alreadyDoneAtStart != null ? !!tl.alreadyDoneAtStart : null,
+            // 规则层：任务是否允许自动完成
+            autoCompleteEnabled: true,
+            // 执行层：这次会话是否真的完成了任务
+            autoCompleted: tl ? !!tl.autoCompleted : false,
+            // 现状层：之后是否被撤销
+            undoneAfter: tl ? !!tl.undoneAfter : false,
+            completedByThis: tl ? !!tl.completedByThis : false,
+            completionEligible: tl ? !!tl.completionEligible : false,
+            completionSkippedReason: tl ? (tl.completionSkippedReason || null) : 'legacy-session-not-migrated',
+            legacyBackfill: tl ? !!tl.legacyBackfill : legacyLink,
+            inferredLegacyAutoCompleted: tl && tl.inferredLegacyAutoCompleted != null ? !!tl.inferredLegacyAutoCompleted : null,
+            inferredLegacyTaskBonus: tl && tl.inferredLegacyTaskBonus ? Math.round(tl.inferredLegacyTaskBonus) : 0,
+            progressSeconds: Math.max(0, Math.round(Number(tl ? tl.progressSeconds : s.focusSeconds) || 0))
+          };
+        })(),
         quickExit: Math.max(0, Number(s.focusSeconds) || 0) < 60
       }))
       .sort((a, b) => String(a.startedAtIso || a.startedAt || '').localeCompare(String(b.startedAtIso || b.startedAt || '')));
@@ -3478,10 +3584,20 @@
       source: 'reconstructed',
       auditOnly: false,
       sessionId: e.sessionId || null,
-      taskId: null,
+      taskId: e.taskId || null,
       project: e.project || null,
-      planetName: null,
-      rarity: null,
+      planetId: e.planetId || null,
+      planetName: e.planetName || null,
+      rarity: e.rarity || null,
+      rarityLabel: e.rarityLabel || null,
+      baseDust: isFinite(Number(e.baseDust)) ? Math.round(Number(e.baseDust)) : null,
+      rarityBonus: isFinite(Number(e.rarityBonus)) ? Math.round(Number(e.rarityBonus)) : null,
+      taskBonus: isFinite(Number(e.taskBonus)) ? Math.round(Number(e.taskBonus)) : null,
+      totalDust: isFinite(Number(e.totalDust)) ? Math.round(Number(e.totalDust)) : Math.round(Number(e.delta) || 0),
+      dustBreakdownSource: e.dustBreakdownSource || 'reconstructed',
+      taskAutoCompletedInferred: e.taskAutoCompletedInferred == null ? null : !!e.taskAutoCompletedInferred,
+      migrationId: e.migrationId || null,
+      migratedAtIso: e.migratedAtIso || null,
       note: e.note || null
     }));
 
@@ -3521,9 +3637,25 @@
     });
 
     const epochOk = !epoch || epoch.balanceBefore == null ? null : (opening === epoch.balanceBefore);
+    // 任务类：只有「带 sessionId 的自动完成流水」属于会话侧，重算一遍核对
+    const autoCompletedCount = sessions.filter(x => x.taskLink && x.taskLink.autoCompleted).length;
+    const revokedCount = sessions.filter(x => x.taskBonusRevoked).length;
+    const taskAutoNet = recorded
+      .filter(e => e.category === 'task' && e.sessionId && !e.auditOnly)
+      .reduce((n, e) => n + e.delta, 0);
+    const taskAutoExpected = autoCompletedCount * 10 - revokedCount * 10;
+
+    // 回填必须与原始会话一一对应
+    const backfillIds = new Set(backfill.map(e => e.sessionId).filter(Boolean));
+    const legacyValid = sessions.filter(x => x.legacy && x.rewardDust > 0);
+    const backfillMapped = legacyValid.every(x => backfillIds.has(x.id))
+      && backfillIds.size >= legacyValid.length;
+
     const checks = [
       { id: 'balance', desc: '期初 + 流水合计 = 期末余额', expected: closing, actual: opening + totalDelta, ok: opening + totalDelta === closing },
       { id: 'session', desc: 'Σ 会话有效星尘 = Σ 观测相关流水（含回填）', expected: sessionDust, actual: focusLogged, ok: sessionDust === focusLogged },
+      { id: 'taskAuto', desc: '自动完成流水净额 = 自动完成次数 ×10 − 撤销次数 ×10', expected: taskAutoExpected, actual: taskAutoNet, ok: taskAutoNet === taskAutoExpected },
+      { id: 'backfill', desc: '每条回填都能对应到原始会话', ok: backfillMapped },
       { id: 'chain', desc: '逐笔 balanceAfter 首尾相接', ok: chainOk },
       { id: 'epoch', desc: '期初余额 = 首笔流水之前的余额', ok: epochOk }
     ].filter(c => c.ok !== null);
@@ -3541,7 +3673,11 @@
       },
       closingBalance: closing,
       totalDelta,
-      breakdown: { focusLogged, taskOnlyDust, otherDust, sessionDust, sessionDustRaw, sessionDustRevoked },
+      breakdown: {
+        focusLogged, taskOnlyDust, otherDust,
+        sessionDust, sessionDustRaw, sessionDustRevoked,
+        autoCompletedCount, revokedCount, taskAutoNet
+      },
       count: recorded.length + backfill.length,
       recordedCount: recorded.length,
       backfillCount: backfill.length,
@@ -3661,6 +3797,19 @@
       if(x.startedAtIso && (!prev.lastSessionAt || x.startedAtIso > prev.lastSessionAt)) prev.lastSessionAt = x.startedAtIso;
       byTaskIdMap.set(x.taskId, prev);
     }
+    const legacyByTaskId = new Map();
+    for(const x of sessions){
+      if(!x.legacy || !x.taskId) continue;
+      const rec = legacyByTaskId.get(x.taskId) || { validCount: 0, inferredAutoCompleted: 0, lastEndedAtIso: null, lastMode: null };
+      if(x.rewardDust > 0){
+        rec.validCount += 1;
+        if(x.taskLink && x.taskLink.inferredLegacyAutoCompleted) rec.inferredAutoCompleted += 1;
+      }
+      const at = x.endedAtIso || x.startedAtIso;
+      if(at && (!rec.lastEndedAtIso || at > rec.lastEndedAtIso)){ rec.lastEndedAtIso = at; rec.lastMode = x.mode; }
+      legacyByTaskId.set(x.taskId, rec);
+    }
+
     const taskDetail = []
       .concat(orderedTasks(state.dailyTasks).map(t => ({ t, kind: 'daily' })))
       .concat(orderedTasks(state.tasks).map(t => ({ t, kind: 'free' })))
@@ -3676,6 +3825,16 @@
           completionSource: t.completedAtIso ? (t.completionSource || 'unknown') : null,
           completedAtIso: t.completedAtIso || null,
           autoCompletedBySessionId: t.focusSessionId || null,
+          // 历史专注的归属说明：旧会话只回填星尘，不改今天的完成状态
+          migrationStatus: (function(){
+            const lg = legacyByTaskId.get(t.id);
+            if(!lg || !lg.validCount) return 'not-applicable';
+            if(lg.inferredAutoCompleted){
+              return t.done ? 'legacy-completed-and-done' : 'legacy-completed-then-reset';
+            }
+            return 'legacy-focus-only';
+          })(),
+          legacyFocus: legacyByTaskId.get(t.id) || null,
           repeat: t.repeat ? Object.assign({}, t.repeat) : null,
           focus: stat ? {
             attempts: stat.attempts,
@@ -3699,6 +3858,13 @@
         appVersion: APP_VERSION,
         sessionSchema: 3,
         ledgerSchema: 3,
+        migrationPolicy: {
+          choice: 'A',
+          statement: '历史 legacy 会话只回填已发放的专注星尘（其中 +10 任务奖励在旧版本已并入奖励发出），不追溯完成今天/历史的任何任务，也不补发 task.auto-complete',
+          reason: '旧版本发放的 rewardDust 已包含 +10 任务奖励（55 = 20+25+10，80 = 20+50+10），再补一笔会重复计星尘',
+          taskStatusEffect: 'none',
+          userAction: '需要完成任务时手动勾选（10 + 连续天数加成），UI 会提示该任务上次专注时已自动完成过'
+        },
         ledgerEnabledAtIso: (state.ledgerMeta && state.ledgerMeta.epoch && state.ledgerMeta.epoch.atIso) || null,
         ledgerEnabledReason: (state.ledgerMeta && state.ledgerMeta.epoch && state.ledgerMeta.epoch.reason) || null,
         note: '若 session.legacy = true，说明这条会话来自没有 endReason / 星尘构成的旧版本，缺省值不是新逻辑的空值'
@@ -3775,6 +3941,12 @@
           { event: 'focus.audit', formula: '0（审计用，不影响余额，可解释每次没给星尘的原因）' },
           { event: 'focus.backfill', formula: '旧版本已发星尘的事后回填，balanceAfter 为空' }
         ],
+        legacyBackfillRule: {
+          applies: 'legacy = true 的历史会话',
+          ledger: '只写 focus.backfill，金额 = 会话 rewardDust（已含旧版本给的 +10）',
+          task: '不追溯完成、不补发 task.auto-complete，任务 completionSource 保持 null',
+          idempotent: '按 sessionId 去重，重复加载/导出只回填一次'
+        },
         autoCompleteTaskRule: {
           enabled: true,
           note: '当前规则：绑定任务的有效观测（complete）会自动把任务置为完成并给 10 星尘；中途退出只累加进度不自动完成；用户仍可手动勾选 / 取消',
@@ -3952,6 +4124,25 @@
     beep(700, .07, 'sine', .05);
   });
 
+  /* 历史专注已经顺手完成过、今天还没打卡的任务：只提示，不改状态 */
+  function legacyTaskNotices(){
+    const map = new Map();
+    (Array.isArray(state.focusSessions) ? state.focusSessions : []).forEach(x => {
+      if(!x || !x.taskId || !x.legacy) return;
+      const bd = x.dustBreakdown || {};
+      if(!(Number(bd.taskBonus) > 0)) return;
+      const rec = map.get(x.taskId) || { forced: false };
+      rec.forced = true;
+      map.set(x.taskId, rec);
+    });
+    const out = [];
+    (state.tasks || []).concat(state.dailyTasks || []).forEach(t => {
+      if(!t || t.done || !map.has(t.id)) return;
+      out.push(String(t.text || ''));
+    });
+    return out;
+  }
+
   window.StarLogAI = {
     getSnapshot: () => JSON.parse(JSON.stringify(buildAISnapshot())),
     getMarkdown: () => buildAIMarkdown(buildAISnapshot()),
@@ -3968,6 +4159,16 @@
     // 星点已集齐但还没收录：不自动弹窗，只提示去点顶部「星座图鉴」按钮
     if(chartReady()) toast('星点已集齐 · 点「星座图鉴」查看大图鉴');
   }, 450);
+  setTimeout(() => {
+    try{
+      if(state.legacyNoticeDate === dateStr()) return;
+      const names = legacyTaskNotices();
+      if(!names.length) return;
+      state.legacyNoticeDate = dateStr();
+      saveState();
+      toast(`${names.slice(0, 2).join('、')} 上次专注时已顺手完成 · 今天还没打卡`);
+    }catch(e){ /* 忽略 */ }
+  }, 1600);
   skyAnim.shown = sky.lit;          // 首屏直接显示已点亮的星，不重放动画
   lastT = performance.now() / 1000;
   syncSoundBtn();
