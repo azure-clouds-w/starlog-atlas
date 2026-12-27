@@ -302,19 +302,14 @@
     $('xpFill').style.width = `${Math.min(100, (info.cur / info.need) * 100)}%`;
 
     // 任务列表
-    renderTaskList($('dailyList'), orderedTasks(state.dailyTasks), 'daily');
-    renderTaskList($('taskList'), orderedTasks(state.tasks), 'free');
-    $('empty').classList.toggle('show', state.tasks.length === 0);
+    renderMergedTasks($('taskList'), orderedTasks(state.dailyTasks), orderedTasks(state.tasks));
+    $('empty').classList.toggle('show', state.tasks.length === 0 && state.dailyTasks.length === 0);
 
-    // 每个模块各自显示完成进度
-    const dailyTotal = state.dailyTasks.length;
-    const dailyDone = state.dailyTasks.filter(t => t.done).length;
-    $('dailyProgText').textContent = `${dailyDone}/${dailyTotal}`;
-
-    const todayTotal = state.tasks.length;
-    const todayDone = state.tasks.filter(t => t.done).length;
-    $('progText').textContent = `${todayDone}/${todayTotal}`;
-    $('bar').style.width = todayTotal ? `${(todayDone / todayTotal) * 100}%` : '0%';
+    // 合并进度：每日固定 + 今日自由算在一起
+    const allTotal = state.dailyTasks.length + state.tasks.length;
+    const allDone = state.dailyTasks.filter(t => t.done).length + state.tasks.filter(t => t.done).length;
+    $('progText').textContent = `${allDone}/${allTotal}`;
+    $('bar').style.width = allTotal ? `${(allDone / allTotal) * 100}%` : '0%';
 
     // 同步背景星图（形状 = 当前要收集的星图，亮起的星数 = 已点亮星点）
     syncSky();
@@ -327,38 +322,50 @@
     $('codexCount').textContent = `${found}/${PLANETS.length}`;
   }
 
-  function renderTaskList(ul, list, kind){
-    ul.innerHTML = '';
-    for(const task of list){
-      const li = document.createElement('li');
-      li.className = 'task' + (task.done ? ' done' : '');
-      li.dataset.id = task.id;
+  function makeTaskRow(task, kind){
+    const li = document.createElement('li');
+    li.className = 'task' + (task.done ? ' done' : '') + (kind === 'daily' ? ' is-daily' : '');
+    li.dataset.id = task.id;
+    li.dataset.kind = kind;
 
-      const check = document.createElement('button');
-      check.type = 'button';
-      check.className = 'check';
-      check.setAttribute('aria-label', task.done ? '取消完成' : '标记完成');
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'check';
+    check.setAttribute('aria-label', task.done ? '取消完成' : '标记完成');
 
-      const txt = document.createElement('span');
-      txt.className = 'txt';
-      txt.textContent = task.text;
+    const txt = document.createElement('span');
+    txt.className = 'txt';
+    txt.textContent = task.text;
 
-      const focus = document.createElement('button');
-      focus.type = 'button';
-      focus.className = 'focus';
-      focus.textContent = '⏱';
-      focus.title = '开始专注计时';
-      focus.setAttribute('aria-label', '开始专注计时');
+    const focus = document.createElement('button');
+    focus.type = 'button';
+    focus.className = 'focus';
+    focus.textContent = '⏱';
+    focus.title = '开始专注计时';
+    focus.setAttribute('aria-label', '开始专注计时');
 
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'del';
-      del.textContent = '×';
-      del.setAttribute('aria-label', '删除任务');
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'del';
+    del.textContent = '×';
+    del.setAttribute('aria-label', '删除任务');
 
-      li.append(check, txt, focus, del);
-      ul.appendChild(li);
+    li.append(check, txt);
+    if(kind === 'daily'){
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = '每日';
+      li.appendChild(tag);
     }
+    li.append(focus, del);
+    return li;
+  }
+
+  /** 每日固定与今日自由合成一条列表：每日在前，今日在后 */
+  function renderMergedTasks(ul, daily, free){
+    ul.innerHTML = '';
+    daily.forEach(t => ul.appendChild(makeTaskRow(t, 'daily')));
+    free.forEach(t => ul.appendChild(makeTaskRow(t, 'free')));
   }
 
   function syncHistory(){
@@ -513,10 +520,11 @@
     }
   }
 
-  function bindList(ul, kind){
+  function bindList(ul){
     ul.addEventListener('click', e => {
       const li = e.target.closest('.task');
       if(!li) return;
+      const kind = li.dataset.kind === 'daily' ? 'daily' : 'free';
       const list = kind === 'daily' ? state.dailyTasks : state.tasks;
       const task = list.find(t => t.id === li.dataset.id);
       if(!task) return;
@@ -536,8 +544,7 @@
       toggleTask(task);
     });
   }
-  bindList($('dailyList'), 'daily');
-  bindList($('taskList'), 'free');
+  bindList($('taskList'));
 
   $('addForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -551,9 +558,8 @@
     beep(520, .08, 'triangle', .05);
   });
 
-  $('dailyForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const input = $('dailyInput');
+  $('addDailyBtn').addEventListener('click', () => {
+    const input = $('taskInput');
     const text = input.value.trim();
     if(!text){ input.focus(); return; }
     state.dailyTasks.push({ id: uid(), text, done: false });
