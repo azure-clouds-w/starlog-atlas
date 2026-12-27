@@ -130,7 +130,7 @@ main{
 .task-scroll{
   flex: 1 1 auto; min-height: 0;
   overflow-y: auto; overflow-x: hidden;
-  margin: 0 -4px; padding: 0 6px 0 4px;
+  margin: 0 -4px; padding: 2px 18px 10px 6px;   /* 右侧留出滚动条宽度，避免内容被压住 */
   scrollbar-gutter: stable;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
@@ -211,7 +211,7 @@ main{
 .add-row button:active{ transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, .6); }
 
 /* 任务列表 */
-.task-list{ list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.task-list{ list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .task{
   display: flex; align-items: center; gap: 10px;
   padding: 10px 10px; cursor: pointer;
@@ -1035,4 +1035,82 @@ html.mobile-landscape .hud-links{
 .task-card-merged{ height: 696px; }        /* 340 + 340 + 16 间距 */
 @media (orientation: landscape){
   html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12 */
+}
+
+
+/* ============ 观测设置：入口按钮 ============ */
+.settings-entry{
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 10px 12px; text-align: left; cursor: pointer;
+  font-family: inherit; color: #d8e4ff;
+  background: #0b1028; border: 2px solid #1d2a52;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, .45);
+  transition: background .15s, border-color .15s, transform .1s, box-shadow .1s;
+}
+.settings-entry:hover{ background: #101a3a; border-color: #2f4a8a; }
+.settings-entry:active{ transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, .45); }
+.se-ico{ flex: none; font-size: 14px; color: var(--cyan); }
+.se-body{ flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.se-title{ font-family: var(--font-pixel); font-size: 11px; color: #e8f0ff; letter-spacing: .06em; }
+.se-val{ font-size: 11px; color: rgba(160, 190, 240, .85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.se-arrow{ flex: none; font-size: 16px; color: rgba(125, 211, 252, .8); }
+
+/* ============ 观测设置弹层 ============ */
+.overlay-top{ z-index: 45; }
+.settings-modal{ width: min(460px, 100%); }
+.settings-modal .section-label{ margin-top: 14px; }
+.settings-modal .section-label:first-of-type{ margin-top: 4px; }
+.settings-modal .pixel-btn.wide{ margin-top: 14px; }
+
+.repeat-list{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.radio-row{
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 9px 10px; cursor: pointer; font-size: 12px; color: #d8e4ff;
+  background: #0b1028; border: 2px solid #1d2a52;
+  transition: border-color .15s, background .15s;
+}
+.radio-row:has(input:checked){ border-color: rgba(125, 211, 252, .6); background: rgba(125, 211, 252, .08); }
+.radio-row input{ accent-color: var(--cyan); width: 15px; height: 15px; }
+.radio-row .rr-main{ font-size: 12.5px; }
+.radio-row small{ flex-basis: 100%; font-size: 10px; color: rgba(150, 175, 225, .7); letter-spacing: .04em; }
+
+.repeat-extra{ margin-top: 10px; }
+.weekday-row{ display: flex; gap: 6px; flex-wrap: wrap; }
+.weekday-row .wd{
+  width: 38px; height: 36px; cursor: pointer;
+  font-family: var(--font-pixel); font-size: 10px; color: #b9cdf3;
+  background: #0b1028; border: 2px solid #1d2a52;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, .4);
+  transition: transform .1s, box-shadow .1s, color .15s, border-color .15s;
+}
+.weekday-row .wd.on{
+  color: #04060f; border-color: #0a1a2e;
+  background: linear-gradient(180deg, var(--cyan), #4aa8e0);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, .55), 0 0 14px rgba(125, 211, 252, .55);
+}
+.weekday-row .wd:active{ transform: translate(1px, 1px); }
+
+.custom-date-row{ display: flex; gap: 8px; align-items: center; }
+.custom-date-row input[type="date"]{
+  flex: 1 1 auto; min-width: 0; padding: 7px 8px;
+  font-family: inherit; font-size: 12px; color: #e8f0ff;
+  background: #070b1c; border: 2px solid var(--line); color-scheme: dark;
+}
+.date-chips{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.date-chip{
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 8px;
+  font-size: 11px; color: var(--cyan);
+  background: rgba(125, 211, 252, .1); border: 2px solid rgba(125, 211, 252, .3);
+}
+.date-chip button{
+  padding: 0 2px; cursor: pointer; font-size: 10px; line-height: 1;
+  color: rgba(125, 211, 252, .9); background: transparent; border: 0;
+}
+.date-empty{ font-size: 11px; color: rgba(150, 175, 225, .6); }
+
+.range-row{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.range-row .setting-field{ flex-wrap: wrap; gap: 4px; }
+.range-row input[type="date"]{
+  width: 100%; padding: 5px; font-family: inherit; font-size: 11px; color: #e8f0ff;
+  background: #070b1c; border: 2px solid var(--line); color-scheme: dark;
 }
