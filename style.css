@@ -1006,10 +1006,11 @@ main{
 }
 
 /* ================= 横版页内部：手机尺寸友好（保持网页端纵向同列） ================= */
-html.mobile-landscape main{ padding: 92px clamp(10px, 2.5vw, 24px) 8px; }
+html.mobile-landscape{ overflow: hidden; }
+html.mobile-landscape main{ padding: 92px 24px 8px; }
 html.mobile-landscape .col{
   flex-direction: column; align-items: stretch;
-  width: min(420px, 46vw); margin-left: auto; gap: 12px;
+  width: min(420px, 100%); margin-left: auto; gap: 12px;
 }
 html.mobile-landscape .task-card{ height: 230px; }
 /* 手机端保持原样：两个图鉴按钮在品牌「星图志」下方并排 */
@@ -1034,9 +1035,7 @@ html.mobile-landscape .hud-links{
 
 /* ================= 「今日星程」合并卡：高度 = 原来两张卡相加，内容不被压缩 ================= */
 .task-card-merged{ height: 696px; }        /* 340 + 340 + 16 间距 */
-@media (orientation: landscape){
-  html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12 */
-}
+html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：横版舞台固定高度，不看方向查询 */
 
 
 /* ============ 观测设置：分节标题里的入口按钮 ============ */
