@@ -998,22 +998,19 @@ html.mobile-landscape .hud-links{
 
 /* ================= 「今日星程」合并卡：高度 = 原来两张卡相加，内容不被压缩 ================= */
 .task-card-merged{ height: 696px; }        /* 340 + 340 + 16 间距 */
-.task-card-merged .merged-body{
-  flex: 1 1 auto; min-height: 0;
-  display: flex; flex-direction: column; gap: 14px;
-  margin-top: 2px;
+/* 每日固定任务的小标记 */
+.task .tag{
+  flex: none; margin: 0 2px 0 6px; padding: 1px 5px;
+  font-size: 9px; letter-spacing: .08em; line-height: 1.4;
+  color: rgba(125, 211, 252, .78); border: 1px solid rgba(125, 211, 252, .24);
 }
-.merged-group{ flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-.merged-group .group-head{
-  flex: none; display: flex; align-items: center; justify-content: space-between;
-  margin: 0 0 8px;
+/* 输入行里的「＋每日」次级按钮 */
+.add-row .add-daily{
+  flex: none; padding: 0 9px; font-size: 11px; cursor: pointer;
+  font-family: inherit; color: rgba(125, 211, 252, .82);
+  background: transparent; border: 2px dashed rgba(125, 211, 252, .26);
 }
-.merged-group .group-name{
-  font-family: var(--font-pixel); font-size: 10px; letter-spacing: .14em; color: var(--cyan);
-}
-.merged-group .task-scroll{ flex: 1 1 auto; }
-.merged-group .progress{ margin: 0 0 8px; }
-.merged-group + .merged-group{ padding-top: 12px; border-top: 1px dashed rgba(125, 211, 252, .18); }
+.add-row .add-daily:active{ transform: translate(1px, 1px); }
 
 @media (orientation: landscape){
   html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12 */
