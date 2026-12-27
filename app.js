@@ -1192,7 +1192,8 @@
     if(timerSettings.rounds > 1) parts.push(`循环 ${timerSettings.rounds} 轮`);
     if(timerSettings.autoContinue) parts.push('自动续跑');
     if(timerSettings.hardcore) parts.push('硬核模式');
-    $('timerSummary').textContent = parts.join(' · ');
+    const summaryEl = $('timerSummary');
+    if(summaryEl) summaryEl.textContent = parts.join(' · ');
   }
 
   /* ---------- 观测设置弹层：重复规则（按任务生效） ---------- */
@@ -1976,7 +1977,18 @@
     }
     const beforeLv = levelOf(state.stardust).lv;
     state.stardust += gain;
-    state.checkinCount += 1;
+    // 星运：普通 +1；开到少见 -1；稀有 / 传说 直接重置为默认值 0
+    const luckBefore = state.checkinCount;
+    let luckNote = '星运 +1';
+    if(def.rarity === 'uncommon'){
+      state.checkinCount = Math.max(0, state.checkinCount - 1);
+      luckNote = state.checkinCount < luckBefore ? '星运 -1' : '星运已是最低';
+    }else if(def.rarity === 'rare' || def.rarity === 'legendary'){
+      state.checkinCount = 0;
+      luckNote = '星运重置为 0';
+    }else{
+      state.checkinCount += 1;
+    }
     const evo = addPlanetProgress(def.id, 1);
     recordFocusTime(total);
     addFocusSession({
@@ -1999,7 +2011,7 @@
     const afterInfo = levelOf(state.stardust);
     if(afterInfo.lv > beforeLv) levelUp(afterInfo);
 
-    showTimerResult(def, { mode: 'complete', rar, gain, isNew, evo, cycleDone: !hasMore });
+    showTimerResult(def, { mode: 'complete', rar, gain, isNew, evo, cycleDone: !hasMore, luckNote });
   }
 
   function exitFocusMidway(){
@@ -2136,7 +2148,7 @@
       badge.className = 'rarity-badge r-' + def.rarity;
       descEl.textContent = def.desc;
       factEl.textContent = `💡 ${def.fact}`;
-      gainEl.textContent = `+${opts.gain} ✦ 星尘 · 总计 ${state.stardust} · 星运 +1（${state.checkinCount}）`;
+      gainEl.textContent = `+${opts.gain} ✦ 星尘 · 总计 ${state.stardust} · ${opts.luckNote || '星运 +1'}（${state.checkinCount}）`;
       if(timer.rounds > 1 && opts.cycleDone){
         cycleEl.hidden = false;
         cycleEl.textContent = `✦ 周期完成 · ${timer.rounds} 轮 · 累计专注 ${fmtDuration(timer.cycleFocus)} · 共 +${timer.cycleDust} 星尘`;
