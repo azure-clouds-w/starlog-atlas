@@ -31,7 +31,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122705" />
+  <link rel="stylesheet" href="style.css?v=2026122706" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -71,14 +71,15 @@
         </div>
         <div class="prog-row">
           <div class="progress"><i id="bar"></i></div>
-          <span class="prog-num" id="progText">0/0</span>
+          <span class="badge prog-num" id="progText">0/0</span>
         </div>
         <div class="task-scroll">
           <ul id="taskList" class="task-list"></ul>
+          <div class="empty" id="empty">今天还没有任务。点任务上的 ⏱ 可以开始专注计时，观测一颗星球。</div>
         </div>
         <form id="addForm" class="add-row" autocomplete="off">
           <input id="taskInput" type="text" maxlength="40" placeholder="今天想做点什么？" />
-          <button type="submit">发射</button>
+          <button type="submit" class="send-btn" aria-label="添加任务">+</button>
         </form>
       </section>
 
@@ -292,7 +293,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122705"></script>
+  <script src="app.js?v=2026122706"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
