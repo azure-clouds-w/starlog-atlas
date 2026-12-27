@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="StarLog 星图志 · 像素风任务打卡 + 专注计时 + 星球与星图收集" />
+<meta name="theme-color" content="#03040a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="星图志" />
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>" />
+<title>StarLog · 星图志</title>
+  <script>
+    try{
+      var __q = new URLSearchParams(location.search);
+      if(__q.get('mobile') === 'landscape'){
+        document.documentElement.classList.add('mobile-landscape');
+      } else if(!__q.get('desktop') && window.top === window.self && isPhoneLike()){
+        // 手机端一律进横版：任何入口（含直接打开 index.html）都跳到 landscape.html
+        location.replace('landscape.html');
+      }
+      function isPhoneLike(){
+        var ua = navigator.userAgent || '';
+        if(/Android|iPhone|iPod|Windows Phone|HarmonyOS|Mobile Safari/i.test(ua)) return true;
+        // iPad / 触屏平板：屏幕短边小于 900 也按手机处理
+        if(navigator.maxTouchPoints > 2 && Math.min(screen.width, screen.height) < 900) return true;
+        return false;
+      }
+    }catch(e){}
+  </script>
+  <link rel="stylesheet" href="style.css?v=2026122701" />
+</head>
+<body>
+  <canvas id="sky"></canvas>
+  <div class="scanlines"></div>
+
+  <!-- ============ HUD ============ -->
+  <header class="hud">
+    <div class="hud-left">
+      <div class="brand"><span class="logo">✦</span> STARLOG<small>星图志</small></div>
+      <div class="hud-links">
+        <a id="openCodex" class="pixel-btn chart-enter" href="#" role="button" title="星球图鉴"><span class="btn-icon">🪐</span><span class="btn-label">星球图鉴</span><span id="codexCount">0/100</span></a>
+        <a id="openChartsBtn" class="pixel-btn chart-enter" href="starcharts.html" title="星座图鉴"><span class="btn-icon">🖼</span><span class="btn-label">星座图鉴</span><span id="chartCount">0/43</span></a>
+      </div>
+    </div>
+    <div class="hud-right">
+      <button id="downloadJsonBtn" class="pixel-btn ai-enter" type="button" title="下载 JSON"><span class="btn-icon">⬇</span><span class="btn-label">下载 JSON</span></button>
+      <button id="openHeat" class="pixel-btn heat-enter" type="button" title="打卡热力图"><span class="btn-icon">📊</span><span class="btn-label">热力图</span></button>
+      <div class="stat">
+        <span class="val" id="lvText">LV.1</span>
+        <small id="titleText">星际旅人</small>
+        <div class="xpbar"><i id="xpFill"></i></div>
+      </div>
+      <div class="stat"><span class="val" id="dustText">0</span><small>星尘</small></div>
+      <div class="stat"><span class="val" id="streakText">0</span><small>连续天数</small></div>
+      <button id="soundBtn" class="icon-btn" type="button" title="音效开关">🔊</button>
+    </div>
+  </header>
+
+  <!-- ============ 主内容 ============ -->
+  <main>
+    <div class="col">
+
+      <!-- 每日固定任务 -->
+      <section class="card task-card">
+        <div class="card-head">
+          <h2>每日必做</h2>
+          <span class="head-right">
+            <span class="hint">每天重置 · 固定打卡</span>
+            <span class="badge" id="dailyProgText">0/0</span>
+          </span>
+        </div>
+        <div class="task-scroll">
+          <ul id="dailyList" class="task-list"></ul>
+        </div>
+        <form id="dailyForm" class="add-row" autocomplete="off">
+          <input id="dailyInput" type="text" maxlength="24" placeholder="添加一个每天都要做的事…" />
+          <button type="submit">＋</button>
+        </form>
+      </section>
+
+      <!-- 今日自由任务 -->
+      <section class="card task-card">
+        <div class="card-head">
+          <h2>今日任务</h2>
+          <span class="badge" id="progText">0/0</span>
+        </div>
+        <div class="progress"><i id="bar"></i></div>
+        <div class="task-scroll">
+          <ul id="taskList" class="task-list"></ul>
+          <div class="empty" id="empty">今天还没有额外任务。点任务上的 ⏱ 可以开始专注计时，观测一颗星球。</div>
+        </div>
+        <form id="addForm" class="add-row" autocomplete="off">
+          <input id="taskInput" type="text" maxlength="40" placeholder="今天还想做点什么？" />
+          <button type="submit">发射</button>
+        </form>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ============ 打卡热力图弹窗 ============ -->
+  <div class="overlay" id="heatOverlay">
+    <div class="modal heat-modal">
+      <div class="modal-head">
+        <h3>📊 打卡热力图</h3>
+        <button class="close-btn" type="button" data-close="heatOverlay" aria-label="关闭">✕</button>
+      </div>
+      <div class="heat-toolbar">
+        <div class="month-nav">
+          <button id="prevMonth" type="button" aria-label="上个月">‹</button>
+          <span id="monthLabel">2026-12</span>
+          <button id="nextMonth" type="button" aria-label="下个月">›</button>
+        </div>
+      </div>
+      <div class="heat-grid" id="heatGrid"></div>
+      <div class="heat-legend">
+        少
+        <i style="background:#0c1230;border-color:#1a2448"></i>
+        <i style="background:#16354f;border-color:#1d4466"></i>
+        <i style="background:#1f6b8c;border-color:#2a86ad"></i>
+        <i style="background:#38b6d6;border-color:#55c9e6"></i>
+        <i style="background:#fcd34d;border-color:#ffe28a"></i>
+        多
+      </div>
+      <div class="heat-stats" id="heatStats"></div>
+    </div>
+  </div>
+
+  <!-- ============ 专注计时弹窗 ============ -->
+  <div class="overlay" id="timerOverlay">
+    <div class="modal timer-modal" id="timerModal">
+
+      <!-- 本地音乐播放器 -->
+      <div id="localMusic" class="local-music">
+        <audio id="lmAudio" preload="metadata" hidden></audio>
+        <button id="lmToggle" class="lm-toggle" type="button" title="本地音乐" aria-label="展开本地音乐播放器" aria-expanded="false">🎵</button>
+        <div id="lmPanel" class="lm-panel" hidden>
+          <div class="lm-head">
+            <span class="lm-title">🎵 本地音乐</span>
+            <div class="lm-head-actions">
+              <button id="lmAddBtn" class="lm-mini-btn" type="button" title="添加音乐">＋ 添加</button>
+              <button id="lmClearBtn" class="lm-mini-btn danger" type="button" title="清空列表">清空</button>
+              <button id="lmCollapseBtn" class="lm-mini-btn" type="button" title="折叠为悬浮按钮" aria-label="折叠播放器">▴</button>
+            </div>
+          </div>
+          <input id="lmFileInput" type="file" accept=".mp3,.wav,.ogg,.m4a,.flac,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/x-m4a,audio/flac" multiple hidden />
+          <div class="lm-now-name" id="lmNowName">暂无歌曲</div>
+          <div class="lm-controls">
+            <button id="lmPrevBtn" class="lm-ctrl-btn" type="button" title="上一首" aria-label="上一首">⏮</button>
+            <button id="lmPlayBtn" class="lm-ctrl-btn lm-play-btn" type="button" title="播放" aria-label="播放">▶</button>
+            <button id="lmNextBtn" class="lm-ctrl-btn" type="button" title="下一首" aria-label="下一首">⏭</button>
+            <button id="lmModeBtn" class="lm-ctrl-btn lm-mode-btn" type="button" title="列表循环" aria-label="播放模式">🔁</button>
+          </div>
+          <div class="lm-progress-row">
+            <span class="lm-time" id="lmCurTime">00:00</span>
+            <input id="lmProgress" class="lm-range" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度" />
+            <span class="lm-time" id="lmDurTime">00:00</span>
+          </div>
+          <div class="lm-volume-row">
+            <span class="lm-vol-icon" aria-hidden="true">🔊</span>
+            <input id="lmVolume" class="lm-range" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="音量" />
+          </div>
+          <ul id="lmList" class="lm-list"></ul>
+          <div class="lm-empty" id="lmEmpty">还没有本地音乐，点击「＋ 添加」选择 MP3 / WAV / OGG / M4A / FLAC 文件。</div>
+          <div class="lm-status" id="lmStatus" role="status" hidden></div>
+        </div>
+      </div>
+
+      <!-- 1. 设置 -->
+      <div id="timerSetup">
+        <div class="modal-head">
+          <h3>⏱ 观测 · <span id="timerTaskName"></span></h3>
+          <button class="close-btn" type="button" data-close="timerOverlay" aria-label="关闭">✕</button>
+        </div>
+
+        <div class="section-label"><span>① 选择时长</span></div>
+        <div class="chip-row" id="durationRow">
+          <button class="chip" type="button" data-min="5">5′<small>试运行</small></button>
+          <button class="chip" type="button" data-min="15">15′<small>近轨观测</small></button>
+          <button class="chip active" type="button" data-min="45">45′<small>标准观测</small></button>
+          <button class="chip" type="button" data-min="90">90′<small>深空观测</small></button>
+          <button class="chip chip-custom" id="customChip" type="button">✎ 自定义观测</button>
+        </div>
+        <div class="custom-panel" id="customPanel" hidden>
+          <div class="custom-row">
+            <button id="customMinus" class="step-btn" type="button" aria-label="减少 5 分钟">−5</button>
+            <input id="customMin" type="number" min="1" max="180" step="1" inputmode="numeric" aria-label="自定义观测分钟数" value="60" />
+            <span class="unit">分钟</span>
+            <button id="customPlus" class="step-btn" type="button" aria-label="增加 5 分钟">+5</button>
+            <button id="customSaveBtn" class="pixel-btn" type="button">保存常用</button>
+          </div>
+          <div class="custom-note" id="customNote">输入 1～180 分钟，可用 ±5 微调；低于 3 分钟只记录专注时长。</div>
+          <div class="fav-row" id="favRow"></div>
+        </div>
+
+        <div class="section-label"><span>② 观测设置</span></div>
+        <div class="timer-settings">
+          <label class="toggle-row"><input type="checkbox" id="autoBreakChk" checked /> 自动休息</label>
+          <label class="toggle-row"><input type="checkbox" id="autoContinueChk" /> 自动续跑</label>
+          <label class="setting-field" id="breakRow">休息时长 <input id="breakMinInput" type="number" min="0" max="60" value="10" /> 分钟</label>
+          <label class="setting-field">循环轮数 <input id="roundsInput" type="number" min="1" max="10" value="1" /> 轮</label>
+          <label class="toggle-row wide"><input type="checkbox" id="hardcoreChk" /> 硬核模式（中途退出收益清零）</label>
+        </div>
+        <p class="settings-hint">中途退出默认按完成比例结算星尘与星球演化进度；开启硬核模式则本次收益清零。</p>
+        <div class="timer-summary" id="timerSummary"></div>
+
+        <div id="planetSection">
+          <div class="section-label">
+            <span>③ 选择观测星球</span>
+            <span class="luck" id="luckLabel">星运 0 · 稀有概率 8%</span>
+          </div>
+          <div class="planet-grid" id="planetGrid"></div>
+        </div>
+        <div class="low-note" id="lowRewardNote" hidden>⏱ 不足 3 分钟：只记录专注时长，不产生星尘与星球演化进度。</div>
+
+        <button id="startTimerBtn" class="pixel-btn primary wide" type="button">开始观测 →</button>
+      </div>
+
+      <!-- 2. 进行中 -->
+      <div id="timerRun" hidden>
+        <div class="run-round" id="runRound"></div>
+        <div class="run-top">
+          <span id="runPlanetName">未知星体</span>
+          <span class="rarity-badge" id="runRarity"></span>
+        </div>
+        <div class="planet-stage">
+          <canvas id="runPlanet" width="64" height="64"></canvas>
+        </div>
+        <div class="run-time" id="runTime">45:00</div>
+        <div class="run-bar"><i id="runBar"></i></div>
+        <div class="run-stage" id="runStage">星胚凝聚</div>
+        <p class="run-fact" id="runLore">信号已锁定，开始观测。</p>
+        <div class="run-btns">
+          <button id="pauseBtn" class="pixel-btn" type="button">暂停</button>
+          <button id="abandonBtn" class="pixel-btn danger" type="button">退出</button>
+        </div>
+      </div>
+
+      <!-- 3. 休息 -->
+      <div id="timerBreak" hidden>
+        <div class="break-tag">☕ 休息阶段</div>
+        <div class="break-round" id="breakRound"></div>
+        <div class="break-time" id="breakTime">10:00</div>
+        <div class="run-bar"><i id="breakBar"></i></div>
+        <p class="break-tip" id="breakTip"></p>
+        <div class="run-btns">
+          <button id="skipBreakBtn" class="pixel-btn" type="button">跳过休息</button>
+          <button id="endBreakBtn" class="pixel-btn danger" type="button">结束周期</button>
+        </div>
+      </div>
+
+      <!-- 4. 等待确认下一轮 -->
+      <div id="timerNext" hidden>
+        <div class="break-tag" id="nextTag">☕ 休息结束</div>
+        <div class="next-info" id="nextInfo"></div>
+        <p class="break-tip" id="nextTip">准备好后确认，开始下一轮观测。</p>
+        <div class="run-btns">
+          <button id="nextRoundBtn" class="pixel-btn primary" type="button">开始下一轮 →</button>
+          <button id="endCycleBtn" class="pixel-btn" type="button">结束周期</button>
+        </div>
+      </div>
+
+      <!-- 5. 结果 -->
+      <div id="timerResult" hidden>
+        <div class="result-tag" id="resultTag">新发现</div><br />
+        <canvas id="resultPlanet" width="64" height="64"></canvas>
+        <h3 id="resultName">星球</h3><br />
+        <span class="rarity-badge" id="resultRarity"></span>
+        <p class="result-desc" id="resultDesc"></p>
+        <p class="result-fact" id="resultFact"></p>
+        <div class="result-gain" id="resultGain"></div>
+        <p class="result-cycle" id="resultCycle" hidden></p>
+        <button id="resultClose" class="pixel-btn primary wide" type="button">收录星图 ✓</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ 星球图鉴弹窗 ============ -->
+  <div class="overlay" id="codexOverlay">
+    <div class="modal codex-modal">
+      <div class="modal-head">
+        <h3>🪐 星球图鉴 <span class="codex-prog" id="codexProg">0 / 100</span></h3>
+        <button class="close-btn" type="button" data-close="codexOverlay" aria-label="关闭">✕</button>
+      </div>
+      <div class="codex-grid" id="codexGrid"></div>
+      <div class="codex-detail" id="codexDetail"></div>
+    </div>
+  </div>
+
+  <!-- ============ 星图大图鉴弹窗 ============ -->
+  <div class="overlay" id="chartRevealOverlay">
+    <div class="modal chart-modal">
+      <div class="chart-reveal" id="chartRevealBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="levelup" id="levelup">
+    <h2>LEVEL UP</h2>
+    <p id="levelupText"></p>
+  </div>
+
+  <script src="charts-data.js"></script>
+  <script src="charts-sky.js?v=20261223"></script>
+  <script src="planets-data.js?v=20261223"></script>
+  <script src="planets.js?v=20261223"></script>
+  <script src="app.js?v=2026122646"></script>
+  <script>
+    // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>

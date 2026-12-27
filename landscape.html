@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#03040a" />
+<meta name="description" content="StarLog 星图志 · 像素风任务打卡 + 专注计时 + 星球与星图收集" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="星图志" />
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<title>StarLog · 星图志（横版）</title>
+<style>
+  html, body{ margin: 0; width: 100%; height: 100%; overflow: hidden; background: #03040a; }
+  #stage{
+    position: fixed; left: 0; top: 0; width: 1024px; height: 576px;
+    transform-origin: 0 0; background: #05060f;
+    box-shadow: 0 0 40px rgba(56, 189, 248, .18);
+  }
+  #appFrame{ display: block; width: 100%; height: 100%; border: 0; background: #05060f; }
+
+  /* ---- 安装到主屏 ---- */
+  .pwa-install{
+    position: fixed; right: 14px; bottom: 14px; z-index: 20;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 14px; cursor: pointer; font-size: 12px; letter-spacing: .04em;
+    color: #eaf3ff; background: rgba(10, 15, 36, .95);
+    border: 2px solid #2c3f7c; box-shadow: 3px 3px 0 rgba(0, 0, 0, .65);
+    font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .pwa-install:hover{ background: #16224a; border-color: #c9a84a; color: #f0d37c; }
+  .pwa-install:active{ transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, .65); }
+  .pwa-install[hidden]{ display: none; }
+  .pwa-tip{
+    position: fixed; right: 14px; bottom: 62px; z-index: 20; width: min(300px, calc(100vw - 28px));
+    padding: 12px 14px; font-size: 12px; line-height: 1.75; color: #cfe4ff;
+    background: rgba(8, 12, 30, .97); border: 2px solid #2c3f7c;
+    box-shadow: 3px 3px 0 rgba(0, 0, 0, .65), 0 0 24px rgba(56, 189, 248, .16);
+    font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  }
+  .pwa-tip[hidden]{ display: none; }
+  .pwa-tip b{ color: #fcd34d; }
+
+  /* ---- 首次载入提示（慢网络 / iframe 卡住时给个出口） ---- */
+  .boot-tip{
+    position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    background: #05060f; color: #cfe4ff;
+    font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  }
+  .boot-tip[hidden]{ display: none; }
+  .boot-tip .boot-star{ font-size: 30px; color: #fcd34d; text-shadow: 0 0 24px rgba(252,211,77,.8); animation: bootPulse 1.4s ease-in-out infinite; }
+  .boot-tip p{ margin: 0; font-size: 12px; letter-spacing: .12em; opacity: .75; }
+  .boot-tip button{
+    margin-top: 6px; padding: 8px 16px; font-size: 12px; cursor: pointer;
+    color: #eaf3ff; background: #0d1430; border: 2px solid #2c3f7c;
+    box-shadow: 3px 3px 0 rgba(0,0,0,.6);
+  }
+  .boot-tip button[hidden]{ display: none; }
+  @keyframes bootPulse{ 0%,100%{ opacity:.5; transform: scale(.92); } 50%{ opacity:1; transform: scale(1.06); } }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <iframe id="appFrame" src="index.html?mobile=landscape" title="StarLog 星图志（横版）" allow="autoplay; fullscreen; clipboard-write; encrypted-media"></iframe>
+  </div>
+  <div id="bootTip" class="boot-tip">
+    <div class="boot-star">✦</div>
+    <p id="bootText">正在进入星图志…</p>
+    <button id="bootRetry" type="button" hidden>重新加载</button>
+  </div>
+  <button id="pwaInstall" class="pwa-install" type="button" hidden>⤓ 安装到主屏</button>
+  <div id="pwaTip" class="pwa-tip" hidden></div>
+  <script>
+    (function(){
+      // 载入遮罩：iframe 正常加载就撤掉；迟迟不加载就提示重试，避免一直黑屏
+      var frame = document.getElementById('appFrame');
+      var boot = document.getElementById('bootTip');
+      var bootText = document.getElementById('bootText');
+      var retry = document.getElementById('bootRetry');
+      var done = false;
+      var slowTimer = setTimeout(function(){
+        if(done) return;
+        bootText.textContent = '网络有点慢，还在加载…';
+      }, 8000);
+      var failTimer = setTimeout(function(){
+        if(done) return;
+        bootText.textContent = '页面没能加载出来';
+        retry.hidden = false;
+      }, 25000);
+      frame.addEventListener('load', function(){
+        done = true;
+        clearTimeout(slowTimer); clearTimeout(failTimer);
+        setTimeout(function(){ boot.hidden = true; }, 120);
+      });
+      retry.addEventListener('click', function(){ location.reload(); });
+    })();
+
+    (function(){
+      var BASE_W = 1024;
+      var BASE_H = 576;
+      var stage = document.getElementById('stage');
+      function layout(){
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+        if(vh > vw){
+          // 竖握手机时把横版页面旋转 90° 显示，始终保持横版画面
+          var s = Math.min(vh / BASE_W, vw / BASE_H);
+          var tx = s * BASE_H;
+          var ty = (vh - s * BASE_W) / 2;
+          stage.style.transform = 'translate(' + tx + 'px,' + ty + 'px) rotate(90deg) scale(' + s + ')';
+        }else{
+          var s2 = Math.min(vw / BASE_W, vh / BASE_H);
+          var x = (vw - BASE_W * s2) / 2;
+          var y = (vh - BASE_H * s2) / 2;
+          stage.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s2 + ')';
+        }
+      }
+      window.addEventListener('resize', layout);
+      window.addEventListener('orientationchange', function(){ setTimeout(layout, 80); });
+      layout();
+    })();
+
+    /* ===== PWA：注册 Service Worker + 安装引导 ===== */
+    (function(){
+      var isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches ||
+        window.navigator.standalone === true;
+      var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+      if('serviceWorker' in navigator && location.protocol !== 'file:'){
+        window.addEventListener('load', function(){
+          navigator.serviceWorker.register('sw.js').catch(function(){});
+        });
+      }
+
+      var btn = document.getElementById('pwaInstall');
+      var tip = document.getElementById('pwaTip');
+      var deferredPrompt = null;
+
+      function hideInstall(){ if(btn) btn.hidden = true; }
+
+      if(isStandalone){ hideInstall(); return; }
+
+      // Android / 桌面 Chrome：拿到浏览器安装事件后自己出一颗按钮
+      window.addEventListener('beforeinstallprompt', function(e){
+        e.preventDefault();
+        deferredPrompt = e;
+        if(btn) btn.hidden = false;
+      });
+
+      // iOS Safari 没有安装事件，给一个手动添加的说明
+      if(isIOS && btn){
+        btn.hidden = false;
+        btn.textContent = '⤓ 添加到主屏';
+      }
+
+      if(btn){
+        btn.addEventListener('click', async function(){
+          if(deferredPrompt){
+            deferredPrompt.prompt();
+            try{ await deferredPrompt.userChoice; }catch(e){}
+            deferredPrompt = null;
+            hideInstall();
+            return;
+          }
+          if(tip){
+            tip.innerHTML = 'iOS 需要手动添加：点浏览器底部的 <b>分享</b> 按钮 → <b>添加到主屏幕</b>，' +
+              '之后就能像 App 一样全屏打开，离线也能用。';
+            tip.hidden = !tip.hidden;
+          }
+        });
+      }
+
+      window.addEventListener('appinstalled', function(){
+        deferredPrompt = null;
+        hideInstall();
+        if(tip) tip.hidden = true;
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#03040a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="星图志" />
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<title>星座图鉴 · StarLog 星图志</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>" />
+<style>
+:root{ --gold:#f0d37c; --cyan:#9fe4ff; --muted:#8ea3c8; --line:#22305c; --bg:#060917; --card:#0b1028; }
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:#e8eeff;font-family:"Microsoft YaHei",system-ui,sans-serif;padding:30px 22px 70px}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1280px;margin:0 auto}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.top h1{font-size:24px;letter-spacing:.14em;margin:0 0 8px;color:var(--gold);text-shadow:0 0 24px rgba(252,211,77,.35)}
+.top p{margin:0;color:var(--muted);font-size:13px;line-height:1.8}
+.top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{padding:8px 12px;background:var(--card);border:2px solid var(--line);font-size:12px;color:var(--muted)}
+.badge b{color:var(--gold);font-size:14px}
+.btn{padding:8px 14px;background:var(--card);border:2px solid var(--line);font-size:12px;transition:.15s;box-shadow:3px 3px 0 rgba(0,0,0,.55)}
+.btn:hover{border-color:#c9a84a;color:var(--gold)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 26px}
+nav a{padding:7px 12px;background:var(--card);border:2px solid var(--line);font-size:12px;transition:.15s}
+nav a:hover{border-color:#c9a84a;color:var(--gold)}
+section{margin:32px 0 0;scroll-margin-top:18px}
+.sec-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--line);padding-bottom:8px;margin-bottom:8px}
+.sec-head h2{margin:0;font-size:18px;letter-spacing:.1em}
+.sec-head .cnt{font-size:11px;color:var(--muted)}
+.sec-desc{margin:0 0 14px;font-size:12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.card{display:block;background:var(--card);border:2px solid var(--line);transition:border-color .15s, box-shadow .15s, transform .15s;position:relative}
+a.card:hover{border-color:#c9a84a;box-shadow:0 0 18px rgba(252,211,77,.22);transform:translateY(-2px)}
+.thumb-wrap{position:relative;overflow:hidden;border-bottom:2px solid var(--line);background:#060918}
+.thumb-wrap img{display:block;width:100%;image-rendering:pixelated;transition:filter .35s, transform .45s}
+.meta{padding:8px 10px}
+.meta .name{display:block;font-size:13px}
+.meta .sub{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+/* ---- 未收录：星雾 + 问号 ---- */
+.card.locked{cursor:not-allowed}
+.card.locked .thumb-wrap img{filter:blur(7px) brightness(.34) saturate(.45) contrast(1.05);transform:scale(1.1)}
+.card.locked .mask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 45%, rgba(125,211,252,.14), rgba(4,7,18,.58) 72%)}
+.card.locked .mask b{font-family:"Courier New",monospace;font-size:40px;font-weight:700;color:rgba(214,230,255,.78);
+  text-shadow:0 0 20px rgba(125,211,252,.75), 0 0 4px rgba(255,255,255,.5);animation:qPulse 2.6s ease-in-out infinite}
+@keyframes qPulse{0%,100%{opacity:.65;transform:scale(1)}50%{opacity:1;transform:scale(1.12)}}
+.card.locked .thumb-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px);opacity:.6}
+.card.locked:hover .thumb-wrap img{filter:blur(5px) brightness(.42) saturate(.5) contrast(1.05);transform:scale(1.06)}
+.card.locked .meta .name{color:var(--muted);letter-spacing:.18em}
+.card.locked .meta .sub{opacity:.5}
+.card.unlocked{border-color:#2c3f7c}
+.card.unlocked .meta .name{color:#fff}
+.card.justnew{animation:justNew 2.2s ease-out}
+@keyframes justNew{0%{box-shadow:0 0 0 3px rgba(252,211,77,.85), 0 0 34px rgba(252,211,77,.7)}100%{box-shadow:0 0 0 0 rgba(252,211,77,0)}}
+footer{margin-top:44px;padding-top:14px;border-top:2px solid var(--line);font-size:11px;color:var(--muted);line-height:1.9}
+@media (max-width:640px){
+  body{padding:20px 12px 50px}
+  .top h1{font-size:20px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>✦ 星座图鉴</h1>
+      <p>共 43 张像素星图 · 每完成 5 次打卡点亮一个星点，星点凑齐即可收录一张 · 未收录的星图还藏在星雾里</p>
+    </div>
+    <div class="top-right"><span class="badge">已收录 <b id="progNum">0</b> / <span id="progTotal">43</span></span><a class="btn" href="index.html">← 返回星图志</a></div>
+  </header>
+  <nav id="catNav"></nav>
+  <div id="sections"></div>
+  <footer>
+    图中星位基于真实天球坐标做正交投影（北朝上、东朝左）；西方星座与中国古星官各自遵循传统连线划分，两套体系独立。<br />
+    仅供美术参考 · 非科研高精度图 · 亮黄色星点大小对应视星等 · StarLog 星图志
+  </footer>
+</div>
+
+<script src="charts-data.js"></script>
+
+<script>
+(function(){
+  var LOCKED_MODE = true;
+  var cats = window.STARCHART_CATEGORIES || [];
+  var list = window.STARCHART_CATALOG || [];
+  var collected = {};
+
+  function loadCollected(){
+    if(!LOCKED_MODE) return null;
+    try{
+      var raw = localStorage.getItem('starlog.v2');
+      if(!raw) return {};
+      var s = JSON.parse(raw);
+      return (s && s.chartCollected) || {};
+    }catch(e){ return {}; }
+  }
+  collected = loadCollected();
+
+  function isUnlocked(id){
+    if(!LOCKED_MODE) return true;
+    return !!(collected && collected[id]);
+  }
+
+  var nav = document.getElementById('catNav');
+  var wrap = document.getElementById('sections');
+  var unlockedCount = 0;
+
+  cats.forEach(function(cat){
+    var items = list.filter(function(it){ return it.cat === cat.key; });
+    var a = document.createElement('a');
+    a.href = '#cat-' + cat.key;
+    a.textContent = cat.title + '（' + items.length + '）';
+    nav.appendChild(a);
+
+    var sec = document.createElement('section');
+    sec.id = 'cat-' + cat.key;
+    var head = document.createElement('div');
+    head.className = 'sec-head';
+    var h2 = document.createElement('h2');
+    h2.textContent = cat.title;
+    var cnt = document.createElement('span');
+    cnt.className = 'cnt';
+    cnt.textContent = items.length + ' 张';
+    head.appendChild(h2); head.appendChild(cnt);
+    sec.appendChild(head);
+
+    var desc = document.createElement('p');
+    desc.className = 'sec-desc';
+    desc.textContent = cat.sub || '';
+    sec.appendChild(desc);
+
+    var grid = document.createElement('div');
+    grid.className = 'grid';
+
+    items.forEach(function(it){
+      var unlocked = isUnlocked(it.id);
+      if(unlocked) unlockedCount++;
+      var card = document.createElement(unlocked ? 'a' : 'div');
+      card.className = 'card ' + (unlocked ? 'unlocked' : 'locked');
+      card.dataset.id = it.id;
+      if(unlocked){
+        card.href = it.full;
+        card.target = '_blank';
+      }
+      var tw = document.createElement('div');
+      tw.className = 'thumb-wrap';
+      var img = document.createElement('img');
+      img.src = it.preview;
+      img.alt = unlocked ? it.name : '';
+      img.loading = 'lazy';
+      tw.appendChild(img);
+      if(!unlocked){
+        var mask = document.createElement('div');
+        mask.className = 'mask';
+        var q = document.createElement('b');
+        q.textContent = '?';
+        mask.appendChild(q);
+        tw.appendChild(mask);
+      }
+      card.appendChild(tw);
+
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      var nm = document.createElement('b');
+      nm.className = 'name';
+      nm.textContent = unlocked ? it.name : '？？？';
+      var sb = document.createElement('span');
+      sb.className = 'sub';
+      sb.textContent = unlocked
+        ? ((it.en || '') + ' · ' + (it.alias || '') + ' · ' + (it.season || ''))
+        : '未收录 · 在星际打卡里点亮星点解锁';
+      meta.appendChild(nm); meta.appendChild(sb);
+      card.appendChild(meta);
+      grid.appendChild(card);
+    });
+
+    sec.appendChild(grid);
+    wrap.appendChild(sec);
+  });
+
+  var pn = document.getElementById('progNum');
+  var pt = document.getElementById('progTotal');
+  if(pn) pn.textContent = String(unlockedCount);
+  if(pt) pt.textContent = String(list.length);
+})();
+</script>
+
+<script>
+  // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+</script>
+
+</body>
+</html>

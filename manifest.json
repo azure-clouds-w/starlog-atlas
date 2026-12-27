@@ -1,0 +1,44 @@
+{
+  "id": "starlog-atlas",
+  "name": "StarLog · 星图志",
+  "short_name": "星图志",
+  "description": "像素风任务打卡 · 专注观测计时 · 星球图鉴与 43 张星座星图收集",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./landscape.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#03040a",
+  "theme_color": "#03040a",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "星座图鉴",
+      "short_name": "星座图鉴",
+      "description": "查看 43 张像素星图的收录进度",
+      "url": "./starcharts.html",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
