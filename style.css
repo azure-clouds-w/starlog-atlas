@@ -998,20 +998,6 @@ html.mobile-landscape .hud-links{
 
 /* ================= 「今日星程」合并卡：高度 = 原来两张卡相加，内容不被压缩 ================= */
 .task-card-merged{ height: 696px; }        /* 340 + 340 + 16 间距 */
-/* 每日固定任务的小标记 */
-.task .tag{
-  flex: none; margin: 0 2px 0 6px; padding: 1px 5px;
-  font-size: 9px; letter-spacing: .08em; line-height: 1.4;
-  color: rgba(125, 211, 252, .78); border: 1px solid rgba(125, 211, 252, .24);
-}
-/* 输入行里的「＋每日」次级按钮 */
-.add-row .add-daily{
-  flex: none; padding: 0 9px; font-size: 11px; cursor: pointer;
-  font-family: inherit; color: rgba(125, 211, 252, .82);
-  background: transparent; border: 2px dashed rgba(125, 211, 252, .26);
-}
-.add-row .add-daily:active{ transform: translate(1px, 1px); }
-
 @media (orientation: landscape){
   html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12 */
 }
