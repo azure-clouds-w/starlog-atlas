@@ -350,14 +350,7 @@
     del.textContent = '×';
     del.setAttribute('aria-label', '删除任务');
 
-    li.append(check, txt);
-    if(kind === 'daily'){
-      const tag = document.createElement('span');
-      tag.className = 'tag';
-      tag.textContent = '每日';
-      li.appendChild(tag);
-    }
-    li.append(focus, del);
+    li.append(check, txt, focus, del);
     return li;
   }
 
@@ -556,17 +549,6 @@
     saveState();
     render();
     beep(520, .08, 'triangle', .05);
-  });
-
-  $('addDailyBtn').addEventListener('click', () => {
-    const input = $('taskInput');
-    const text = input.value.trim();
-    if(!text){ input.focus(); return; }
-    state.dailyTasks.push({ id: uid(), text, done: false });
-    input.value = '';
-    saveState();
-    render();
-    beep(560, .08, 'triangle', .05);
   });
 
   /* ---------- 7. 反馈（提示 / 飘字 / 升级 / 音效） ---------- */
