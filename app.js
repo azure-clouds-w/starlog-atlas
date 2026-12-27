@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122811';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122812';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -542,6 +542,19 @@
     $('codexCount').textContent = `${found}/${PLANETS.length}`;
   }
 
+  /** 在同组、同完成状态的相邻位置之间交换（不跨每日/自由、不跨未完成/已完成） */
+  function moveTask(task, dir, list){
+    const sameBlock = list.filter(t => !!t.done === !!task.done);
+    const at = sameBlock.indexOf(task);
+    const to = at + dir;
+    if(at < 0 || to < 0 || to >= sameBlock.length) return false;
+    const other = sameBlock[to];
+    const i = list.indexOf(task), j = list.indexOf(other);
+    if(i < 0 || j < 0) return false;
+    list[i] = other; list[j] = task;
+    return true;
+  }
+
   function makeTaskRow(task, kind){
     const li = document.createElement('li');
     li.className = 'task' + (task.done ? ' done' : '');
@@ -564,13 +577,29 @@
     focus.title = '开始专注计时';
     focus.setAttribute('aria-label', '开始专注计时');
 
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'del';
-    del.textContent = '×';
-    del.setAttribute('aria-label', '删除任务');
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'handle';
+    handle.textContent = taskEditMode ? '✓' : '≡';
+    handle.title = taskEditMode ? '退出排序 / 删除' : '排序 / 删除任务';
+    handle.setAttribute('aria-label', handle.title);
 
-    li.append(check, txt, focus, del);
+    if(taskEditMode){
+      li.classList.add('editing');
+      const up = document.createElement('button');
+      up.type = 'button'; up.className = 'move up'; up.textContent = '↑';
+      up.setAttribute('aria-label', '上移');
+      const down = document.createElement('button');
+      down.type = 'button'; down.className = 'move down'; down.textContent = '↓';
+      down.setAttribute('aria-label', '下移');
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', '删除任务');
+      li.append(check, txt, up, down, del, handle);
+      return li;
+    }
+
+    li.append(check, txt, focus, handle);
     return li;
   }
 
@@ -787,6 +816,7 @@
     }
   }
 
+  let taskEditMode = false;  // 任务排序/删除模式
   let pressTimer = 0;        // 长按计时器
   let longPressDone = null;  // {id, done} 长按已处理，用于忽略随后那一次重复 click
 
@@ -802,7 +832,8 @@
 
     // 长按 550ms：手动勾选 / 取消（不开计时器）
     ul.addEventListener('pointerdown', e => {
-      if(e.target.closest('.del') || e.target.closest('.focus')) return;
+      if(taskEditMode) return;
+      if(e.target.closest('.del') || e.target.closest('.focus') || e.target.closest('.handle') || e.target.closest('.move')) return;
       const hit = taskFromEvent(e);
       if(!hit) return;
       longPressDone = null;
@@ -829,13 +860,33 @@
       if(!hit) return;
       const { task, kind, list } = hit;
 
+      if(e.target.closest('.handle')){
+        taskEditMode = !taskEditMode;
+        render();
+        beep(taskEditMode ? 620 : 420, .06, 'square', .04);
+        return;
+      }
       if(e.target.closest('.del')){
+        if(!taskEditMode) return;
         const idx = list.indexOf(task);
         if(idx >= 0) list.splice(idx, 1);
         saveState();
         render();
         beep(300, .07, 'triangle', .04);
         return;
+      }
+      if(taskEditMode){
+        const mv = e.target.closest('.move');
+        if(mv){
+          if(moveTask(task, mv.classList.contains('up') ? -1 : 1, list)){
+            saveState();
+            render();
+            beep(520, .05, 'square', .035);
+          }else{
+            toast(mv.classList.contains('up') ? '已经是最上面一项' : '已经是最下面一项');
+          }
+        }
+        return;   // 排序模式下点行本身不勾选、不进专注
       }
       if(e.target.closest('.focus')){ openTimer(task, kind); return; }
       if(longPressDone && longPressDone.id === task.id && !!task.done === longPressDone.done){
