@@ -42,7 +42,7 @@
 </head>
 <body>
   <div id="stage">
-    <iframe id="appFrame" src="index.html?mobile=landscape&v=2026122711" title="StarLog 星图志（横版）" allow="autoplay; fullscreen; clipboard-write; encrypted-media"></iframe>
+    <iframe id="appFrame" src="index.html?mobile=landscape&v=2026122712" title="StarLog 星图志（横版）" allow="autoplay; fullscreen; clipboard-write; encrypted-media"></iframe>
   </div>
   <div id="bootTip" class="boot-tip">
     <div class="boot-star">✦</div>
@@ -103,7 +103,15 @@
     (function(){
       if('serviceWorker' in navigator && location.protocol !== 'file:'){
         window.addEventListener('load', function(){
-          navigator.serviceWorker.register('sw.js').catch(function(){});
+          navigator.serviceWorker.register('sw.js').then(function(reg){ reg.update(); }).catch(function(){});
+          var switched = false;
+          navigator.serviceWorker.addEventListener('controllerchange', function(){
+            if (switched) return;
+            switched = true;
+            if (sessionStorage.getItem('sl-reloaded')) return;
+            sessionStorage.setItem('sl-reloaded', '1');
+            location.reload();
+          });
         });
       }
     })();
