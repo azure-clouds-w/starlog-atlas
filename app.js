@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122812';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122813';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -529,6 +529,7 @@
     const allDone = activeDaily.filter(t => t.done).length + state.tasks.filter(t => t.done).length;
     $('empty').classList.toggle('show', allTotal === 0);
     $('progText').textContent = `${allDone}/${allTotal}`;
+    syncSortBtn();
     $('bar').style.width = allTotal ? `${(allDone / allTotal) * 100}%` : '0%';
 
     // 同步背景星图（形状 = 当前要收集的星图，亮起的星数 = 已点亮星点）
@@ -577,13 +578,6 @@
     focus.title = '开始专注计时';
     focus.setAttribute('aria-label', '开始专注计时');
 
-    const handle = document.createElement('button');
-    handle.type = 'button';
-    handle.className = 'handle';
-    handle.textContent = taskEditMode ? '✓' : '≡';
-    handle.title = taskEditMode ? '退出排序 / 删除' : '排序 / 删除任务';
-    handle.setAttribute('aria-label', handle.title);
-
     if(taskEditMode){
       li.classList.add('editing');
       const up = document.createElement('button');
@@ -595,12 +589,22 @@
       const del = document.createElement('button');
       del.type = 'button'; del.className = 'del'; del.textContent = '×';
       del.setAttribute('aria-label', '删除任务');
-      li.append(check, txt, up, down, del, handle);
+      li.append(check, txt, up, down, del);
       return li;
     }
 
-    li.append(check, txt, focus, handle);
+    li.append(check, txt, focus);
     return li;
+  }
+
+  /** 头部 ≡ / ✓ 按钮的外观跟随排序模式 */
+  function syncSortBtn(){
+    const btn = $('taskSortBtn');
+    if(!btn) return;
+    btn.textContent = taskEditMode ? '✓' : '≡';
+    btn.title = taskEditMode ? '退出排序 / 删除' : '排序 / 删除任务';
+    btn.setAttribute('aria-label', btn.title);
+    btn.classList.toggle('on', taskEditMode);
   }
 
   /** 每日固定与今日自由合成一条列表：每日在前，今日在后 */
@@ -833,7 +837,7 @@
     // 长按 550ms：手动勾选 / 取消（不开计时器）
     ul.addEventListener('pointerdown', e => {
       if(taskEditMode) return;
-      if(e.target.closest('.del') || e.target.closest('.focus') || e.target.closest('.handle') || e.target.closest('.move')) return;
+      if(e.target.closest('.del') || e.target.closest('.focus') || e.target.closest('.move')) return;
       const hit = taskFromEvent(e);
       if(!hit) return;
       longPressDone = null;
@@ -860,12 +864,6 @@
       if(!hit) return;
       const { task, kind, list } = hit;
 
-      if(e.target.closest('.handle')){
-        taskEditMode = !taskEditMode;
-        render();
-        beep(taskEditMode ? 620 : 420, .06, 'square', .04);
-        return;
-      }
       if(e.target.closest('.del')){
         if(!taskEditMode) return;
         const idx = list.indexOf(task);
@@ -2006,6 +2004,12 @@
     timer.pick = pick;
     document.querySelectorAll('#planetGrid .planet-tile').forEach(t => t.classList.toggle('active', t === tile));
     beep(600, .05, 'square', .04);
+  });
+
+  $('taskSortBtn').addEventListener('click', () => {
+    taskEditMode = !taskEditMode;
+    render();
+    beep(taskEditMode ? 620 : 420, .06, 'square', .04);
   });
 
   $('startTimerBtn').addEventListener('click', () => {
