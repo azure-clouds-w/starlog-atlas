@@ -31,7 +31,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122702" />
+  <link rel="stylesheet" href="style.css?v=2026122703" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -64,47 +64,25 @@
   <main>
     <div class="col">
 
-      <!-- 每日固定任务 + 今日自由任务：合并为一张「今日星程」卡 -->
+      <!-- 每日固定 + 今日自由：合并成一张「今日星程」卡 -->
       <section class="card task-card task-card-merged">
         <div class="card-head">
           <h2>今日星程</h2>
           <span class="head-right">
-            <span class="hint">每天重置 · 固定打卡 + 今日自由</span>
+            <span class="hint">每天重置 · 固定打卡</span>
+            <span class="badge" id="progText">0/0</span>
           </span>
         </div>
-        <div class="merged-body">
-
-          <div class="merged-group">
-            <div class="group-head">
-              <span class="group-name">每日</span>
-              <span class="badge" id="dailyProgText">0/0</span>
-            </div>
-            <div class="task-scroll">
-              <ul id="dailyList" class="task-list"></ul>
-            </div>
-            <form id="dailyForm" class="add-row" autocomplete="off">
-              <input id="dailyInput" type="text" maxlength="24" placeholder="添加一个每天都要做的事…" />
-              <button type="submit">＋</button>
-            </form>
-          </div>
-
-          <div class="merged-group">
-            <div class="group-head">
-              <span class="group-name">今日</span>
-              <span class="badge" id="progText">0/0</span>
-            </div>
-            <div class="progress"><i id="bar"></i></div>
-            <div class="task-scroll">
-              <ul id="taskList" class="task-list"></ul>
-              <div class="empty" id="empty">今天还没有额外任务。点任务上的 ⏱ 可以开始专注计时，观测一颗星球。</div>
-            </div>
-            <form id="addForm" class="add-row" autocomplete="off">
-              <input id="taskInput" type="text" maxlength="40" placeholder="今天还想做点什么？" />
-              <button type="submit">发射</button>
-            </form>
-          </div>
-
+        <div class="progress"><i id="bar"></i></div>
+        <div class="task-scroll">
+          <ul id="taskList" class="task-list"></ul>
+          <div class="empty" id="empty">今天还没有任务。点任务上的 ⏱ 可以开始专注计时，观测一颗星球。</div>
         </div>
+        <form id="addForm" class="add-row" autocomplete="off">
+          <input id="taskInput" type="text" maxlength="40" placeholder="今天想做点什么？" />
+          <button type="submit">发射</button>
+          <button type="button" class="add-daily" id="addDailyBtn" title="把输入内容加为每天都要做的事">＋每日</button>
+        </form>
       </section>
 
     </div>
