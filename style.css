@@ -130,9 +130,33 @@ main{
 .task-scroll{
   flex: 1 1 auto; min-height: 0;
   overflow-y: auto; overflow-x: hidden;
-  margin: 0 -4px; padding: 0 4px;
+  margin: 0 -4px; padding: 0 6px 0 4px;
   scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;                 /* Firefox */
+  scrollbar-color: #6f9bff #0c1230;
 }
+/* 像素风滚动条：方块质感的滑块 + 虚线轨道 */
+.task-scroll::-webkit-scrollbar{ width: 14px; }
+.task-scroll::-webkit-scrollbar-track{
+  background:
+    repeating-linear-gradient(180deg, rgba(125, 211, 252, .10) 0 4px, transparent 4px 8px),
+    #0a1024;
+  border: 2px solid var(--line);
+}
+.task-scroll::-webkit-scrollbar-thumb{
+  border: 2px solid #050a18;
+  border-radius: 0;
+  background:
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, .28) 0 6px, transparent 6px 12px),
+    linear-gradient(180deg, #9fd2ff, #6f9bff 55%, #4a6cc9);
+  box-shadow: 0 0 10px rgba(125, 211, 252, .55), inset 0 0 0 2px rgba(255, 255, 255, .12);
+  min-height: 44px;                      /* 手指按得住的高度 */
+}
+.task-scroll::-webkit-scrollbar-thumb:hover{ filter: brightness(1.15); }
+.task-scroll::-webkit-scrollbar-corner{ background: #0a1024; }
 .task-card .add-row{ flex: none; margin: 12px 0 0; }
 .badge{
   font-family: var(--font-pixel); font-size: 10px; white-space: nowrap;
@@ -142,7 +166,7 @@ main{
 
 .prog-row{ display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
 .prog-num{
-  flex: none; font-family: var(--font-pixel); font-size: 10px; letter-spacing: .08em;
+  flex: none; font-family: var(--font-pixel); font-size: 10px; letter-spacing: .06em;
   color: var(--cyan); text-shadow: 0 0 10px rgba(125, 211, 252, .5);
 }
 .progress{
@@ -178,6 +202,12 @@ main{
   font-weight: 700;
 }
 .add-row button:hover{ filter: brightness(1.12); }
+/* 发送键：方形像素「＋」 */
+.add-row button.send-btn{
+  flex: none; width: 44px; height: 44px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 22px; line-height: 1; text-shadow: 1px 1px 0 rgba(0, 0, 0, .45);
+}
 .add-row button:active{ transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, .6); }
 
 /* 任务列表 */
