@@ -10,6 +10,11 @@
   const drawPlanet = window.drawPlanet;
   const STARCHART_CATALOG = window.STARCHART_CATALOG || [];
 
+  // 兜底：嵌在横版舞台里时保证横版排版（即使 URL 参数丢了）
+  try{
+    if(window.top !== window.self) document.documentElement.classList.add('mobile-landscape');
+  }catch(e){ /* 跨域访问 top 时忽略 */ }
+
   const KEY = 'starlog.v2';
   const LUCK_CAP = 6;                      // 星运上限（超出不再提升稀有率）
   const OLD_KEY = 'starlog.v1';
