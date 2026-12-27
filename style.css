@@ -995,3 +995,26 @@ html.mobile-landscape .hud-links{
 }
 
 /* ================= 手机横版适配 ================= */
+
+/* ================= 「今日星程」合并卡：高度 = 原来两张卡相加，内容不被压缩 ================= */
+.task-card-merged{ height: 696px; }        /* 340 + 340 + 16 间距 */
+.task-card-merged .merged-body{
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column; gap: 14px;
+  margin-top: 2px;
+}
+.merged-group{ flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.merged-group .group-head{
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  margin: 0 0 8px;
+}
+.merged-group .group-name{
+  font-family: var(--font-pixel); font-size: 10px; letter-spacing: .14em; color: var(--cyan);
+}
+.merged-group .task-scroll{ flex: 1 1 auto; }
+.merged-group .progress{ margin: 0 0 8px; }
+.merged-group + .merged-group{ padding-top: 12px; border-top: 1px dashed rgba(125, 211, 252, .18); }
+
+@media (orientation: landscape){
+  html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12 */
+}
