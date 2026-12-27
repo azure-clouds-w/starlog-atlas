@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122813';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122814';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -556,6 +556,21 @@
     return true;
   }
 
+  /** 把 task 挪到 target 原来的位置（同一组、同一完成状态内部） */
+  function reorderTo(task, target, list){
+    if(task === target) return false;
+    if(!!task.done !== !!target.done) return false;
+    const block = list.filter(t => !!t.done === !!task.done);
+    const from = block.indexOf(task), to = block.indexOf(target);
+    if(from < 0 || to < 0) return false;
+    block.splice(from, 1);
+    block.splice(to, 0, task);
+    const slots = [];
+    list.forEach((t, i) => { if(!!t.done === !!task.done) slots.push(i); });
+    slots.forEach((idx, k) => { list[idx] = block[k]; });
+    return true;
+  }
+
   function makeTaskRow(task, kind){
     const li = document.createElement('li');
     li.className = 'task' + (task.done ? ' done' : '');
@@ -580,6 +595,10 @@
 
     if(taskEditMode){
       li.classList.add('editing');
+      check.className = 'drag';
+      check.textContent = '⠿';
+      check.setAttribute('aria-label', '长按拖动排序');
+      check.disabled = false;
       const up = document.createElement('button');
       up.type = 'button'; up.className = 'move up'; up.textContent = '↑';
       up.setAttribute('aria-label', '上移');
@@ -834,12 +853,52 @@
       return task ? { task, kind, list, li } : null;
     };
 
+    // 排序模式：长按某一行 260ms 后跟着手指拖动换位
+    let dragTimer = 0, drag = null;
+    const endDrag = () => {
+      if(dragTimer){ clearTimeout(dragTimer); dragTimer = 0; }
+      if(!drag) return;
+      drag.li.classList.remove('dragging');
+      document.removeEventListener('pointermove', onDragMove);
+      document.removeEventListener('pointerup', endDrag);
+      document.removeEventListener('pointercancel', endDrag);
+      drag = null;
+      saveState();
+      render();
+    };
+    function onDragMove(e){
+      if(!drag) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const over = el && el.closest && el.closest('#taskList .task');
+      if(!over || over === drag.li || over.dataset.kind !== drag.li.dataset.kind) return;
+      const overTask = drag.list.find(t => t.id === over.dataset.id);
+      if(!overTask) return;
+      if(reorderTo(drag.task, overTask, drag.list)){
+        const down = [...over.parentNode.children].indexOf(over) >
+                     [...drag.li.parentNode.children].indexOf(drag.li);
+        over.parentNode.insertBefore(drag.li, down ? over.nextSibling : over);
+        beep(560, .04, 'square', .03);
+      }
+    }
+
     // 长按 550ms：手动勾选 / 取消（不开计时器）
     ul.addEventListener('pointerdown', e => {
-      if(taskEditMode) return;
-      if(e.target.closest('.del') || e.target.closest('.focus') || e.target.closest('.move')) return;
+      if(e.target.closest('.del') || e.target.closest('.move')) return;
       const hit = taskFromEvent(e);
       if(!hit) return;
+      if(taskEditMode){                       // 排序模式：长按后拖拽换位
+        if(dragTimer) clearTimeout(dragTimer);
+        dragTimer = setTimeout(() => {
+          dragTimer = 0;
+          drag = { task: hit.task, li: hit.li, list: hit.list };
+          hit.li.classList.add('dragging');
+          document.addEventListener('pointermove', onDragMove);
+          document.addEventListener('pointerup', endDrag);
+          document.addEventListener('pointercancel', endDrag);
+          beep(600, .05, 'square', .04);
+        }, 260);
+        return;
+      }
       longPressDone = null;
       if(pressTimer) clearTimeout(pressTimer);
       pressTimer = setTimeout(() => {
@@ -852,6 +911,7 @@
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => {
       ul.addEventListener(ev, () => {
         if(pressTimer){ clearTimeout(pressTimer); pressTimer = 0; }
+        if(dragTimer){ clearTimeout(dragTimer); dragTimer = 0; }
       });
     });
 
