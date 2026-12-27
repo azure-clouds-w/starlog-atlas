@@ -21,55 +21,7 @@
   }
   #appFrame{ display: block; width: 100%; height: 100%; border: 0; background: #05060f; }
 
-  /* ---- 安装到主屏 ---- */
-  .pwa-install{
-    position: fixed; right: 14px; bottom: 14px; z-index: 20;
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 9px 14px; cursor: pointer; font-size: 12px; letter-spacing: .04em;
-    color: #eaf3ff; background: rgba(10, 15, 36, .95);
-    border: 2px solid #2c3f7c; box-shadow: 3px 3px 0 rgba(0, 0, 0, .65);
-    font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .pwa-install:hover{ background: #16224a; border-color: #c9a84a; color: #f0d37c; }
-  .pwa-install:active{ transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, .65); }
-  .pwa-install[hidden]{ display: none; }
-  .pwa-tip{
-    position: fixed; right: 14px; bottom: 62px; z-index: 20; width: min(320px, calc(100vw - 28px));
-    padding: 12px 14px; font-size: 12px; line-height: 1.8; color: #cfe4ff;
-    background: rgba(8, 12, 30, .98); border: 2px solid #2c3f7c;
-    box-shadow: 3px 3px 0 rgba(0, 0, 0, .65), 0 0 24px rgba(56, 189, 248, .16);
-    font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
-  }
-  .pwa-tip[hidden]{ display: none; }
-  .pwa-tip b{ color: #fcd34d; }
-  .pwa-tip ol{ margin: 6px 0 0; padding-left: 18px; }
-  .pwa-tip .close{ float: right; margin-left: 8px; cursor: pointer; color: #7f92bd; }
-
-  /* ---- 竖握时的引导（不再直接把画面侧过来） ---- */
-  .rotate-tip{
-    position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 12px; padding: 0 24px;
-    background: radial-gradient(circle at 50% 40%, #0b1330 0%, #05060f 70%);
-    color: #cfe4ff; text-align: center;
-    font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
-  }
-  .rotate-tip[hidden]{ display: none; }
-  .rotate-tip .rot-icon{ font-size: 40px; color: #fcd34d; text-shadow: 0 0 26px rgba(252,211,77,.75); animation: bootPulse 1.8s ease-in-out infinite; }
-  .rotate-tip h1{ margin: 0; font-size: 17px; letter-spacing: .12em; font-weight: 700; }
-  .rotate-tip p{ margin: 0; font-size: 12px; line-height: 1.8; letter-spacing: .06em; color: #8fa6cf; max-width: 320px; }
-  .rotate-tip .act{ display: flex; gap: 10px; margin-top: 4px; flex-wrap: wrap; justify-content: center; }
-  .rotate-tip button{
-    padding: 10px 16px; font-size: 12px; cursor: pointer; letter-spacing: .06em;
-    color: #eaf3ff; background: #0d1430; border: 2px solid #2c3f7c;
-    box-shadow: 3px 3px 0 rgba(0,0,0,.6); font-family: inherit;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .rotate-tip button.primary{ color: #10142a; background: #fcd34d; border-color: #c9a84a; font-weight: 700; }
-  .rotate-tip button:active{ transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0,0,0,.6); }
-  .rotate-note{ font-size: 11px; color: #6d80a9; letter-spacing: .04em; }
-
-  /* ---- 首次载入提示（慢网络 / iframe 卡住时给个出口） ---- */
+  /* 首次载入提示：只在慢网络 / iframe 卡住时出现，加载完立刻消失 */
   .boot-tip{
     position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 10px;
@@ -92,27 +44,11 @@
   <div id="stage">
     <iframe id="appFrame" src="index.html?mobile=landscape" title="StarLog 星图志（横版）" allow="autoplay; fullscreen; clipboard-write; encrypted-media"></iframe>
   </div>
-
-  <div id="rotateTip" class="rotate-tip" hidden>
-    <div class="rot-icon">⟳</div>
-    <h1>把手机横过来</h1>
-    <p>星图志是横版画面。手机横过来就能铺满全屏；如果横幅没跟着转，点下面的按钮进入全屏横屏。</p>
-    <div class="act">
-      <button id="rotLock" class="primary" type="button">进入全屏横屏</button>
-      <button id="rotSide" type="button">侧着看也行</button>
-    </div>
-    <div class="rotate-note" id="rotNote">提示：手机若锁了竖屏方向，需要先在系统里打开自动旋转</div>
-  </div>
-
   <div id="bootTip" class="boot-tip">
     <div class="boot-star">✦</div>
     <p id="bootText">正在进入星图志…</p>
     <button id="bootRetry" type="button" hidden>重新加载</button>
   </div>
-
-  <button id="pwaInstall" class="pwa-install" type="button" hidden>⤓ 安装到手机</button>
-  <div id="pwaTip" class="pwa-tip" hidden></div>
-
   <script>
     (function(){
       // 载入遮罩：iframe 正常加载就撤掉；迟迟不加载就提示重试，避免一直黑屏
@@ -138,31 +74,15 @@
       retry.addEventListener('click', function(){ location.reload(); });
     })();
 
-    /* ===== 横版布局：横握铺满；竖握先引导，再决定全屏锁横还是侧着看 ===== */
     (function(){
       var BASE_W = 1024;
       var BASE_H = 576;
       var stage = document.getElementById('stage');
-      var tip = document.getElementById('rotateTip');
-      var btnLock = document.getElementById('rotLock');
-      var btnSide = document.getElementById('rotSide');
-      var note = document.getElementById('rotNote');
-      var sideMode = false;   // 用户主动选择“侧着看”后为 true
-
-      function isPortrait(){
-        return window.innerHeight > window.innerWidth;
-      }
-
       function layout(){
         var vw = window.innerWidth;
         var vh = window.innerHeight;
-        if(isPortrait() && !sideMode){
-          tip.hidden = false;
-          return;
-        }
-        tip.hidden = true;
-        if(isPortrait() && sideMode){
-          // 竖握 + 用户选择侧看：整页旋转 90°
+        if(vh > vw){
+          // 竖握：整页旋转 90°，始终保持横版画面
           var s = Math.min(vh / BASE_W, vw / BASE_H);
           var tx = s * BASE_H;
           var ty = (vh - s * BASE_W) / 2;
@@ -174,145 +94,18 @@
           stage.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s2 + ')';
         }
       }
-
-      // 进入全屏（尽量），再申请锁定横屏
-      function enterLandscape(){
-        var root = document.documentElement;
-        var fs = root.requestFullscreen || root.webkitRequestFullscreen || root.webkitRequestFullScreen;
-        var afterFs = function(){
-          var so = screen.orientation || screen.mozOrientation || null;
-          if(so && typeof so.lock === 'function'){
-            so.lock('landscape').then(function(){
-              note.textContent = '已锁定横屏，转回去也不会变竖版';
-              layout();
-            }).catch(function(){
-              note.textContent = '这台设备的浏览器不允许锁定方向，请打开系统自动旋转后横握手机';
-              sideMode = true;
-              layout();
-            });
-          }else{
-            note.textContent = '这台设备的浏览器不支持锁定方向，已切成侧看模式；打开系统自动旋转会更舒服';
-            sideMode = true;
-            layout();
-          }
-        };
-        var result = fs ? fs.call(root) : null;
-        if(result && typeof result.then === 'function'){
-          result.then(afterFs).catch(function(){
-            sideMode = true;
-            note.textContent = '这个浏览器不让全屏，已切成侧看模式';
-            layout();
-          });
-        }else{
-          afterFs();
-        }
-      }
-
-      btnLock.addEventListener('click', enterLandscape);
-      btnSide.addEventListener('click', function(){
-        sideMode = true;
-        layout();
-      });
-
       window.addEventListener('resize', layout);
-      window.addEventListener('orientationchange', function(){
-        if(!isPortrait()) sideMode = false;
-        setTimeout(layout, 80);
-      });
+      window.addEventListener('orientationchange', function(){ setTimeout(layout, 80); });
       layout();
     })();
 
-    /* ===== PWA：注册 Service Worker + 安装引导 ===== */
+    /* Service Worker：让安装后的 App 离线可用 */
     (function(){
-      var isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
-        window.matchMedia('(display-mode: fullscreen)').matches ||
-        window.navigator.standalone === true;
-      var ua = navigator.userAgent || '';
-      var isIOS = /iPad|iPhone|iPod/.test(ua) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      var isWeChat = /MicroMessenger/i.test(ua);
-      var isQQ = /QQ\//i.test(ua);
-      var isQuark = /Quark/i.test(ua);
-      var isUC = /UCBrowser|UBrowser/i.test(ua);
-      var isHuawei = /HuaweiBrowser|HBPC|HarmonyOS/i.test(ua);
-      var isMi = /MiuiBrowser|XiaoMi/i.test(ua);
-      var isChrome = /Chrome\//.test(ua) && !isQuark && !isUC && !isHuawei && !isMi && !/EdgA?\//.test(ua);
-      var isEdge = /EdgA?\//.test(ua);
-
       if('serviceWorker' in navigator && location.protocol !== 'file:'){
         window.addEventListener('load', function(){
           navigator.serviceWorker.register('sw.js').catch(function(){});
         });
       }
-
-      var btn = document.getElementById('pwaInstall');
-      var tip = document.getElementById('pwaTip');
-      var deferredPrompt = null;
-
-      function hideInstall(){ if(btn) btn.hidden = true; }
-      function closeTip(){ if(tip) tip.hidden = true; }
-
-      if(isStandalone){ hideInstall(); return; }
-
-      window.addEventListener('beforeinstallprompt', function(e){
-        e.preventDefault();
-        deferredPrompt = e;
-        if(btn){ btn.hidden = false; btn.textContent = '⤓ 安装到手机'; }
-        closeTip();
-      });
-
-      function manualSteps(){
-        if(isWeChat || isQQ){
-          return '现在是在 <b>' + (isWeChat ? '微信' : 'QQ') + '</b> 里打开的，这里的浏览器不能装 App。<br>' +
-            '请点右上角 ⋯ → <b>在浏览器中打开</b>，再用 <b>Chrome</b> 打开这个地址，然后点菜单里的 <b>安装应用</b>。';
-        }
-        if(isIOS){
-          return 'iPhone 用 <b>Safari</b> 打开，点底部 <b>分享</b> → <b>添加到主屏幕</b>。<br>' +
-            '（iOS 不允许网页锁定横屏，装好后把手机横过来即可）';
-        }
-        if(isChrome || isEdge){
-          return '点右上角 <b>' + (isEdge ? '…' : '⋮') + '</b> → <b>安装应用</b>（或“添加到主屏幕”），<br>' +
-            '确认后桌面会多出一个图标，点开就是全屏横版，离线也能用。';
-        }
-        if(isHuawei){
-          return '华为浏览器：点底部 <b>菜单</b> → <b>添加到桌面</b>。<br>' +
-            '想要“真 App”效果（全屏、锁横屏、离线），请用 <b>Chrome</b> 打开后选 <b>安装应用</b>。';
-        }
-        if(isMi){
-          return '小米浏览器：点底部 <b>菜单</b> → <b>添加到桌面</b>。<br>' +
-            '想要“真 App”效果（全屏、锁横屏、离线），请用 <b>Chrome</b> 打开后选 <b>安装应用</b>。';
-        }
-        if(isQuark || isUC){
-          return '夸克/UC 只能加书签或桌面快捷方式，装不成 App。<br>' +
-            '请复制这个地址，用 <b>Chrome</b> 打开，再点 <b>安装应用</b>。';
-        }
-        return '点浏览器菜单 → <b>安装应用</b> 或 <b>添加到主屏幕</b>。<br>' +
-          '如果菜单里没有这两项，说明这个浏览器不支持安装，请改用 <b>Chrome</b> 打开同一地址。';
-      }
-
-      if(btn){
-        btn.hidden = false;
-        btn.addEventListener('click', async function(){
-          if(deferredPrompt){
-            deferredPrompt.prompt();
-            try{ await deferredPrompt.userChoice; }catch(e){}
-            deferredPrompt = null;
-            // 装成功后浏览器会自己隐藏入口；这里不急着藏，允许重试
-            return;
-          }
-          if(!tip) return;
-          tip.innerHTML = '<span class="close" id="pwaTipClose">✕</span>' + manualSteps();
-          tip.hidden = false;
-          var c = document.getElementById('pwaTipClose');
-          if(c) c.addEventListener('click', closeTip);
-        });
-      }
-
-      window.addEventListener('appinstalled', function(){
-        deferredPrompt = null;
-        hideInstall();
-        closeTip();
-      });
     })();
   </script>
 </body>
