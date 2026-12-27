@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122805';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122806';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -3804,9 +3804,10 @@
       if(x.rewardDust > 0){
         rec.validCount += 1;
         if(x.taskLink && x.taskLink.inferredLegacyAutoCompleted) rec.inferredAutoCompleted += 1;
+        // 只让「有效且给过星尘」的历史会话刷新“最近一次”
+        const at = x.endedAtIso || x.startedAtIso;
+        if(at && (!rec.lastEndedAtIso || at > rec.lastEndedAtIso)){ rec.lastEndedAtIso = at; rec.lastMode = x.mode; }
       }
-      const at = x.endedAtIso || x.startedAtIso;
-      if(at && (!rec.lastEndedAtIso || at > rec.lastEndedAtIso)){ rec.lastEndedAtIso = at; rec.lastMode = x.mode; }
       legacyByTaskId.set(x.taskId, rec);
     }
 
