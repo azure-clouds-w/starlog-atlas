@@ -81,7 +81,13 @@
       rounds: 1,
       breakOverrides: {},
       favorites: [],
-      customMinutes: 60
+      customMinutes: 60,
+      repeatMode: 'none',      // none | daily | everyN | weekly | custom
+      repeatGap: 2,            // 每几日 的间隔
+      repeatWeekdays: [],      // 每周几：1=周一 … 7=周日
+      repeatDates: [],         // 自定义日期 'YYYY-MM-DD'
+      repeatStart: '',
+      repeatEnd: ''
     };
   }
 
@@ -140,6 +146,20 @@
         ts.autoBreak = ts.autoBreak !== false;
         ts.autoContinue = !!ts.autoContinue;
         ts.hardcore = !!ts.hardcore;
+        if(['none', 'daily', 'everyN', 'weekly', 'custom'].indexOf(ts.repeatMode) < 0) ts.repeatMode = 'none';
+        ts.repeatGap = clampInt(ts.repeatGap, 2, 60, 2);
+        if(!Array.isArray(ts.repeatWeekdays)) ts.repeatWeekdays = [];
+        ts.repeatWeekdays = Array.from(new Set(
+          ts.repeatWeekdays.map(n => clampInt(n, 1, 7, NaN)).filter(n => isFinite(n))
+        )).sort((a, b) => a - b);
+        if(!Array.isArray(ts.repeatDates)) ts.repeatDates = [];
+        ts.repeatDates = ts.repeatDates
+          .filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+          .filter((d, i, arr) => arr.indexOf(d) === i)
+          .sort()
+          .slice(0, 90);
+        if(typeof ts.repeatStart !== 'string') ts.repeatStart = '';
+        if(typeof ts.repeatEnd !== 'string') ts.repeatEnd = '';
         Object.keys(ts.breakOverrides).forEach(k => {
           ts.breakOverrides[k] = clampInt(ts.breakOverrides[k], 0, MAX_BREAK_MIN, 0);
         });
@@ -1049,6 +1069,8 @@
       timer.phase = 'idle';
       timer.resultAction = null;
       localMusicDuck(false);
+      const so = document.getElementById('settingsOverlay');
+      if(so) so.classList.remove('open');
     }
   }
   document.querySelectorAll('[data-close]').forEach(btn => {
@@ -1163,6 +1185,88 @@
     if(timerSettings.autoContinue) parts.push('自动续跑');
     if(timerSettings.hardcore) parts.push('硬核模式');
     $('timerSummary').textContent = parts.join(' · ');
+    updateSettingsEntry();
+  }
+
+  /* ---------- 观测设置弹层：重复规则 ---------- */
+  const WEEK_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
+
+  function repeatSummary(){
+    const m = timerSettings.repeatMode;
+    if(m === 'daily') return '每日';
+    if(m === 'everyN') return `每 ${timerSettings.repeatGap} 天`;
+    if(m === 'weekly'){
+      const ds = timerSettings.repeatWeekdays.slice().sort((a, b) => a - b).map(n => '周' + WEEK_NAMES[n - 1]);
+      return ds.length ? ds.join(' ') : '每周几 · 未选';
+    }
+    if(m === 'custom'){
+      const n = timerSettings.repeatDates.length;
+      return n ? `自定义 ${n} 天` : '自定义 · 未选';
+    }
+    return '不重复';
+  }
+
+  function updateSettingsEntry(){
+    const el = document.getElementById('settingsEntryVal');
+    if(!el) return;
+    const min = clampInt(timer.duration / 60, MIN_OBSERVE_MIN, MAX_OBSERVE_MIN, 45);
+    const parts = [timerSettings.autoBreak ? `休息 ${breakMinutesFor(min)}′` : '无休息'];
+    if(timerSettings.rounds > 1) parts.push(`${timerSettings.rounds} 轮`);
+    if(timerSettings.hardcore) parts.push('硬核');
+    parts.push(repeatSummary());
+    el.textContent = parts.join(' · ');
+  }
+
+  function renderRepeatDates(){
+    const box = document.getElementById('repeatDates');
+    if(!box) return;
+    box.innerHTML = '';
+    if(!timerSettings.repeatDates.length){
+      const tip = document.createElement('span');
+      tip.className = 'date-empty';
+      tip.textContent = '还没选日期';
+      box.appendChild(tip);
+      return;
+    }
+    timerSettings.repeatDates.slice().sort().forEach(d => {
+      const chip = document.createElement('span');
+      chip.className = 'date-chip';
+      chip.textContent = d.slice(5).replace('-', '/');
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.textContent = '✕';
+      x.setAttribute('aria-label', '删除 ' + d);
+      x.addEventListener('click', () => {
+        timerSettings.repeatDates = timerSettings.repeatDates.filter(v => v !== d);
+        saveState();
+        renderRepeatDates();
+        updateSettingsEntry();
+      });
+      chip.appendChild(x);
+      box.appendChild(chip);
+    });
+  }
+
+  function syncRepeatRows(){
+    const mode = timerSettings.repeatMode;
+    document.querySelectorAll('input[name="repeatMode"]').forEach(r => { r.checked = (r.value === mode); });
+    const every = document.getElementById('repeatEveryN');
+    const weekly = document.getElementById('repeatWeekly');
+    const custom = document.getElementById('repeatCustom');
+    if(every) every.hidden = mode !== 'everyN';
+    if(weekly) weekly.hidden = mode !== 'weekly';
+    if(custom) custom.hidden = mode !== 'custom';
+    const gap = document.getElementById('repeatGapInput');
+    if(gap) gap.value = timerSettings.repeatGap;
+    document.querySelectorAll('#weekdayRow .wd').forEach(b => {
+      b.classList.toggle('on', timerSettings.repeatWeekdays.indexOf(Number(b.dataset.wd)) >= 0);
+    });
+    renderRepeatDates();
+    const st = document.getElementById('repeatStart');
+    const en = document.getElementById('repeatEnd');
+    if(st) st.value = timerSettings.repeatStart || '';
+    if(en) en.value = timerSettings.repeatEnd || '';
+    updateSettingsEntry();
   }
 
   function applyCustomMinutes(min, noteText, noteWarn){
@@ -1335,6 +1439,65 @@
     saveState();
     syncDurationUI();
   });
+  if($('settingsBtn')){
+    $('settingsBtn').addEventListener('click', () => {
+      loadTimerSettingsUI();
+      syncDurationUI();
+      syncRepeatRows();
+      openOverlay('settingsOverlay');
+    });
+
+    document.querySelectorAll('input[name="repeatMode"]').forEach(r => {
+      r.addEventListener('change', e => {
+        if(!e.target.checked) return;
+        timerSettings.repeatMode = e.target.value;
+        saveState();
+        syncRepeatRows();
+      });
+    });
+
+    $('repeatGapInput').addEventListener('change', e => {
+      const v = clampInt(e.target.value, 2, 60, timerSettings.repeatGap);
+      timerSettings.repeatGap = v;
+      e.target.value = v;
+      saveState();
+      syncRepeatRows();
+    });
+
+    document.querySelectorAll('#weekdayRow .wd').forEach(b => {
+      b.addEventListener('click', () => {
+        const n = Number(b.dataset.wd);
+        const i = timerSettings.repeatWeekdays.indexOf(n);
+        if(i >= 0) timerSettings.repeatWeekdays.splice(i, 1);
+        else timerSettings.repeatWeekdays.push(n);
+        saveState();
+        syncRepeatRows();
+      });
+    });
+
+    $('repeatAddDateBtn').addEventListener('click', () => {
+      const val = $('repeatDateInput').value;
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(val)){ toast('先选一个日期'); return; }
+      if(timerSettings.repeatDates.indexOf(val) < 0) timerSettings.repeatDates.push(val);
+      $('repeatDateInput').value = '';
+      saveState();
+      renderRepeatDates();
+      updateSettingsEntry();
+    });
+
+    $('repeatStart').addEventListener('change', e => {
+      timerSettings.repeatStart = e.target.value || '';
+      saveState();
+      updateSettingsEntry();
+    });
+
+    $('repeatEnd').addEventListener('change', e => {
+      timerSettings.repeatEnd = e.target.value || '';
+      saveState();
+      updateSettingsEntry();
+    });
+  }
+
   $('roundsInput').addEventListener('change', e => {
     const val = clampInt(e.target.value, 1, MAX_ROUNDS, timerSettings.rounds);
     timerSettings.rounds = val;
