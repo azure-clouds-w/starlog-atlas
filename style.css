@@ -1131,4 +1131,15 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 }
 .sort-btn:hover{ color: var(--cyan); border-color: rgba(120, 210, 255, .4); }
 .sort-btn.on{ color: var(--cyan); border-color: rgba(120, 210, 255, .55); background: rgba(120, 210, 255, .12); }
-.task.editing .check{ opacity: .35; pointer-events: none; }
+.task .drag{
+  flex: none; width: 20px; height: 20px; padding: 0; display: flex;
+  align-items: center; justify-content: center;
+  background: transparent; border: none; color: rgba(200, 220, 255, .42);
+  font-size: 15px; line-height: 1; cursor: grab;
+}
+.task.dragging{
+  background: rgba(120, 210, 255, .16); border-color: var(--cyan);
+  box-shadow: 0 0 0 2px rgba(120, 210, 255, .3), 0 6px 18px rgba(0, 0, 0, .5);
+  cursor: grabbing; animation: none;
+}
+.task.dragging .drag{ color: var(--cyan); cursor: grabbing; }
