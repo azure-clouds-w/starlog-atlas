@@ -1114,3 +1114,21 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
   width: 100%; padding: 5px; font-family: inherit; font-size: 11px; color: #e8f0ff;
   background: #070b1c; border: 2px solid var(--line); color-scheme: dark;
 }
+.task .handle{
+  flex: none; width: 26px; height: 28px; padding: 0; cursor: pointer;
+  background: transparent; color: rgba(200, 220, 255, .45);
+  border: 2px solid transparent; font-size: 14px; line-height: 1;
+  opacity: 1; transition: color .15s, border-color .15s, background .15s;
+}
+.task .handle:hover{ color: var(--cyan); border-color: rgba(120, 210, 255, .35); background: rgba(120, 210, 255, .08); }
+.task.editing{ background: rgba(120, 210, 255, .05); border-color: rgba(120, 210, 255, .22); cursor: default; }
+.task.editing .handle{ color: var(--cyan); border-color: rgba(120, 210, 255, .45); }
+.task .move{
+  flex: none; width: 24px; height: 28px; padding: 0; cursor: pointer;
+  background: transparent; color: rgba(210, 230, 255, .62);
+  border: 2px solid rgba(255, 255, 255, .12); font-size: 12px; line-height: 1;
+}
+.task .move:hover{ color: var(--cyan); border-color: rgba(120, 210, 255, .5); }
+.task .move:active{ transform: scale(.92); }
+.task.editing .del{ opacity: 1; }
+.task.editing .check{ opacity: .35; pointer-events: none; }
