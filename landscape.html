@@ -14,11 +14,8 @@
 <title>StarLog · 星图志（横版）</title>
 <style>
   html, body{ margin: 0; width: 100%; height: 100%; overflow: hidden; background: #03040a; }
-  #stage{
-    position: fixed; left: 0; top: 0; width: 1024px; height: 576px;
-    transform-origin: 0 0; background: #05060f;
-    box-shadow: 0 0 40px rgba(56, 189, 248, .18);
-  }
+  /* 画面直接铺满整个屏幕：不做等比缩放，也不留黑边 */
+  #stage{ position: fixed; inset: 0; width: 100%; height: 100%; background: #05060f; }
   #appFrame{ display: block; width: 100%; height: 100%; border: 0; background: #05060f; }
 
   /* 首次载入提示：只在慢网络 / iframe 卡住时出现，加载完立刻消失 */
@@ -72,31 +69,6 @@
         setTimeout(function(){ boot.hidden = true; }, 120);
       });
       retry.addEventListener('click', function(){ location.reload(); });
-    })();
-
-    (function(){
-      var BASE_W = 1024;
-      var BASE_H = 576;
-      var stage = document.getElementById('stage');
-      function layout(){
-        var vw = window.innerWidth;
-        var vh = window.innerHeight;
-        if(vh > vw){
-          // 竖握：整页旋转 90°，始终保持横版画面
-          var s = Math.min(vh / BASE_W, vw / BASE_H);
-          var tx = s * BASE_H;
-          var ty = (vh - s * BASE_W) / 2;
-          stage.style.transform = 'translate(' + tx + 'px,' + ty + 'px) rotate(90deg) scale(' + s + ')';
-        }else{
-          var s2 = Math.min(vw / BASE_W, vh / BASE_H);
-          var x = (vw - BASE_W * s2) / 2;
-          var y = (vh - BASE_H * s2) / 2;
-          stage.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s2 + ')';
-        }
-      }
-      window.addEventListener('resize', layout);
-      window.addEventListener('orientationchange', function(){ setTimeout(layout, 80); });
-      layout();
     })();
 
     /* Service Worker：让安装后的 App 离线可用 */

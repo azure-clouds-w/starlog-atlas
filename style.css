@@ -994,4 +994,11 @@ html.mobile-landscape .hud-links{
   .hud-links{ position: absolute; top: calc(100% + 8px); left: 0; z-index: 7; }
 }
 
+/* ================= 铺满屏幕：竖握时内页同样撑满，不留黑边 ================= */
+@media (orientation: portrait){
+  html.mobile-landscape main{ padding: 78px 12px 16px; }
+  html.mobile-landscape .col{ width: 100%; margin-left: 0; gap: 12px; }
+  html.mobile-landscape .task-card{ height: auto; min-height: 190px; }
+}
+
 /* ================= 手机横版适配 ================= */
