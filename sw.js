@@ -6,7 +6,7 @@
  *   2) CHARTS 43 张星图的预览图与完整大图（约 0.5MB）—— 激活后在后台慢慢补齐，
  *      慢网络下也不会把安装卡住；期间浏览到的星图会先按需缓存
  */
-const VERSION = 'starlog-v18';
+const VERSION = 'starlog-v19';
 const CACHE = VERSION;
 
 const SHELL = [
@@ -172,6 +172,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+  // 样式 / 脚本走网络优先：改版后立刻生效，断网时回退缓存
+  if (/\.(css|js)$/i.test(url.pathname)) {
     event.respondWith(networkFirst(request));
     return;
   }
