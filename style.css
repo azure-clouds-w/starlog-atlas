@@ -164,13 +164,13 @@ main{
   border: 2px solid rgba(125, 211, 252, .35); background: rgba(125, 211, 252, .08);
 }
 
-.prog-row{ display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.prog-row{ display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }   /* 旧结构保留，当前不使用 */
 .prog-num{
   flex: none; font-family: var(--font-pixel); font-size: 10px; letter-spacing: .06em;
   color: var(--cyan); text-shadow: 0 0 10px rgba(125, 211, 252, .5);
 }
 .progress{
-  flex: 1 1 auto; height: 14px; margin: 0; overflow: hidden;
+  height: 12px; margin: 0 0 12px; overflow: hidden;
   background: #0c1230; border: 2px solid var(--line);
 }
 .progress i{
