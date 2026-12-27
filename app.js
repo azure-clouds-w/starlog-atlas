@@ -49,6 +49,10 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
+  const APP_VERSION = '2026122804';        // 与 index.html 的 ?v= 保持同步
+  const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
+  const LIVE_TICK_MS = 5000;               // 心跳写入间隔
+  const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
 
   /* ---------- 1. 小工具 ---------- */
   const pad = n => String(n).padStart(2, '0');
@@ -111,6 +115,8 @@
       history: {},
       focusSessions: [],
       ledger: [],
+      ledgerBackfill: [],
+      ledgerMeta: {},
       codex: {},
       chartCollected: {},
       chartTarget: null,
@@ -139,6 +145,101 @@
         s.ledger = s.ledger
           .filter(x => x && typeof x === 'object' && isFinite(Number(x.delta)))
           .slice(-MAX_LEDGER);
+
+        // 账本纪元 / 期初余额：让 earlyBalance 不再是黑箱
+        if(!s.ledgerMeta || typeof s.ledgerMeta !== 'object' || Array.isArray(s.ledgerMeta)) s.ledgerMeta = {};
+        if(!Array.isArray(s.ledgerBackfill)) s.ledgerBackfill = [];
+        s.ledgerBackfill = s.ledgerBackfill.filter(x => x && typeof x === 'object' && isFinite(Number(x.delta)));
+        if(!s.ledgerMeta.epoch){
+          const first = s.ledger[0];
+          if(!Number.isFinite(Number(s.ledgerMeta.seq))) s.ledgerMeta.seq = s.ledger.length;
+          s.ledgerMeta.epoch = first
+            ? {
+                atIso: first.atIso || new Date().toISOString(),
+                balanceBefore: Math.max(0, Math.round(Number(first.balanceAfter) || 0) - Math.round(Number(first.delta) || 0)),
+                reason: 'first-ledger-entry'
+              }
+            // 从未记过账：把纪元推到最早，让历史会话全部走回填，期初 = 余额 − 回填合计
+            : { atIso: '1970-01-01T00:00:00.000Z', balanceBefore: null, reason: 'no-ledger-history' };
+        }
+        // 回填：纪元之后产生、却没有流水记录的会话（旧版本只加余额不记流水）
+        (function backfillLedger(){
+          const known = new Set();
+          s.ledger.forEach(e => { if(e && e.sessionId) known.add(e.sessionId); });
+          s.ledgerBackfill.forEach(e => { if(e && e.sessionId) known.add(e.sessionId); });
+          const epochMs = Date.parse(s.ledgerMeta.epoch.atIso) || 0;
+          s.focusSessions.forEach(sess => {
+            if(!sess || !sess.id) return;
+            const dust = Math.max(0, Math.round(Number(sess.rewardDust) || 0));
+            if(dust <= 0 || known.has(sess.id)) return;
+            const endedMs = Date.parse(sess.endedAtIso || sess.startedAtIso || '') || 0;
+            if(epochMs && endedMs && endedMs < epochMs) return;
+            known.add(sess.id);
+            s.ledgerBackfill.push({
+              type: 'focus.backfill',
+              category: 'focus',
+              at: sess.endedAt || sess.startedAt || '',
+              atIso: sess.endedAtIso || sess.startedAtIso || new Date().toISOString(),
+              delta: dust,
+              sessionId: sess.id,
+              project: sess.project || '未关联任务',
+              source: 'reconstructed',
+              balanceAfter: null,
+              note: '旧版本结算：星尘已进余额但没记流水，导出时按会话回填'
+            });
+          });
+        })();
+        // 残留观测：上次退出时没有正常结算（杀进程 / 切后台被回收）
+        (function settleOrphan(){
+          let raw = null;
+          try{ raw = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null'); }catch(e){ raw = null; }
+          if(!raw || typeof raw !== 'object') return;
+          const startedMs = Number(raw.startedAtMs) || 0;
+          const elapsedSec = Math.max(0, Math.floor(Number(raw.elapsedSeconds) || 0));
+          const plannedSec = Math.max(0, Math.floor(Number(raw.plannedSeconds) || 0));
+          try{ localStorage.removeItem(LIVE_KEY); }catch(e){}
+          if(!startedMs || elapsedSec < 1) return;
+          const endedMs = Math.min(Date.now(), startedMs + elapsedSec * 1000 + 60000);
+          s.focusSessions.push({
+            id: uid(),
+            date: dateStr(new Date(startedMs)),
+            project: String(raw.taskText || '').trim() || '未关联任务',
+            taskId: raw.taskId || null,
+            taskKind: raw.taskKind === 'daily' ? 'daily' : 'free',
+            planetId: raw.planetId || null,
+            planetName: raw.planetName || null,
+            mode: 'unclean-exit',
+            startedAt: fmtDateTime(new Date(startedMs)),
+            endedAt: fmtDateTime(new Date(endedMs)),
+            startedAtIso: new Date(startedMs).toISOString(),
+            endedAtIso: new Date(endedMs).toISOString(),
+            focusSeconds: elapsedSec,
+            plannedSeconds: plannedSec,
+            completionPercent: plannedSec > 0 ? Math.round(clamp01(elapsedSec / plannedSec) * 100) : 100,
+            pausedSeconds: 0,
+            rewardDust: 0,
+            dustBreakdown: { base: 0, rarityBonus: 0, taskBonus: 0 },
+            evolutionPercent: 0,
+            endReason: 'system-kill',
+            credited: false,
+            valid: false,
+            taskDoneByThis: false,
+            taskLink: {
+              taskId: raw.taskId || null,
+              text: raw.taskText || null,
+              linked: !!raw.taskId,
+              alreadyDoneAtStart: !!raw.alreadyDoneAtStart,
+              completedByThis: false,
+              undoneAfter: false,
+              autoComplete: true,
+              progressSeconds: elapsedSec
+            },
+            quickExit: elapsedSec < 60,
+            recovered: true,
+            note: '由心跳快照恢复：进程被杀/切后台未正常结算，时长保留但不计收益'
+          });
+          if(s.focusSessions.length > MAX_FOCUS_SESSIONS) s.focusSessions.splice(0, s.focusSessions.length - MAX_FOCUS_SESSIONS);
+        })();
 
         // 计时设置：与存档一起持久化（旧存档缺省时补全）
         s.timerSettings = Object.assign(freshTimerSettings(), (s.timerSettings && typeof s.timerSettings === 'object') ? s.timerSettings : {});
@@ -527,6 +628,9 @@
     if(!task.done){
       task.done = true;
       task.pt = 1; // 标记已点亮过星点，取消完成时要收回
+      task.completedAtIso = new Date().toISOString();
+      task.completionSource = 'manual';
+      task.focusSessionId = null;
       touchStreak();
       const gain = 10 + Math.min(Math.max(state.streak - 1, 0), 5);
       const beforeLv = levelOf(state.stardust).lv;
@@ -535,10 +639,12 @@
       logLedger('task.complete', gain, {
         taskId: task.id,
         task: String(task.text || ''),
+        sessionId: null,
         kind: state.dailyTasks.indexOf(task) >= 0 ? 'daily' : 'free',
         streak: state.streak,
         base: 10,
         streakBonus: gain - 10,
+        source: 'manual',
         levelBefore: beforeLv
       });
       const afterInfo = levelOf(state.stardust);
@@ -555,13 +661,28 @@
       if(afterInfo.lv > beforeLv) levelUp(afterInfo);
     }else{
       task.done = false;
+      task.completionSource = null;
+      task.completedAtIso = null;
       if(task.pt){ task.pt = 0; removeStarPoint(); } // 取消完成，收回这颗星点
+      // 若这次完成是「专注顺手完成」带来的 +10，则同一笔流水回退，并把会话标记为已撤销
+      const sid = task.focusSessionId || null;
+      const linkedSession = sid
+        ? (state.focusSessions || []).find(x => x && x.id === sid)
+        : null;
+      if(linkedSession && !linkedSession.taskBonusRevoked){
+        linkedSession.taskBonusRevoked = true;
+        if(linkedSession.taskLink) linkedSession.taskLink.undoneAfter = true;
+      }
+      task.focusSessionId = null;
       const dustBefore = state.stardust;
       state.stardust = Math.max(0, state.stardust - 10);
       logLedger('task.undo', state.stardust - dustBefore, {
         taskId: task.id,
         task: String(task.text || ''),
-        kind: state.dailyTasks.indexOf(task) >= 0 ? 'daily' : 'free'
+        sessionId: sid,
+        kind: state.dailyTasks.indexOf(task) >= 0 ? 'daily' : 'free',
+        source: linkedSession ? 'focus.taskBonus' : 'manual',
+        note: linkedSession ? '撤销由专注自动完成的任务：回退该次 +10 任务奖励' : '撤销手动完成：扣回 10 星尘'
       });
       saveState();
       render();
@@ -1101,6 +1222,7 @@
       timer.running = false;
       timer.paused = false;
       cancelAnimationFrame(timer.raf);
+      clearLiveSnapshot();
       stopResultAnim();
       timer.phase = 'idle';
       timer.resultAction = null;
@@ -1732,6 +1854,8 @@
 
     updateTimeText(timer.duration);
     timer.last = performance.now();
+    timer.lastLiveAt = 0;
+    liveSnapshot();
     cancelAnimationFrame(timer.raf);
     timer.raf = requestAnimationFrame(tick);
   }
@@ -1746,6 +1870,30 @@
     const mm = Math.floor(remain / 60);
     const ss = Math.floor(remain % 60);
     $('breakTime').textContent = `${pad(mm)}:${pad(ss)}`;
+  }
+
+  /* 心跳快照：观测中每 5 秒落盘一次，杀进程/切后台也能事后结算 */
+  function liveSnapshot(){
+    if(timer.phase !== 'focus' || !timer.running) return;
+    try{
+      localStorage.setItem(LIVE_KEY, JSON.stringify({
+        atMs: Date.now(),
+        startedAtMs: timer.startedAt || 0,
+        elapsedSeconds: Math.floor(timer.elapsed),
+        plannedSeconds: Math.floor(timer.duration),
+        round: timer.round,
+        rounds: timer.rounds,
+        planetId: timer.def ? timer.def.id : null,
+        planetName: timer.def ? timer.def.name : null,
+        taskId: timer.task ? timer.task.id : null,
+        taskText: timer.task ? String(timer.task.text || '') : '',
+        taskKind: timer.taskKind || 'free',
+        alreadyDoneAtStart: !!(timer.task && timer.task.done)
+      }));
+    }catch(e){ /* 私密模式等写入失败时忽略 */ }
+  }
+  function clearLiveSnapshot(){
+    try{ localStorage.removeItem(LIVE_KEY); }catch(e){}
   }
 
   function tick(ts){
@@ -1765,6 +1913,10 @@
 
     if(timer.phase !== 'focus') return;
     if(!timer.paused) timer.elapsed += dt;
+    if(ts - (timer.lastLiveAt || 0) >= LIVE_TICK_MS){
+      timer.lastLiveAt = ts;
+      liveSnapshot();
+    }
 
     const total = timer.duration;
     const prog = clamp01(timer.elapsed / total);
@@ -1907,13 +2059,21 @@
   function logLedger(type, delta, meta){
     const d = Math.round(Number(delta) || 0);
     const now = Date.now();
+    const m = meta || {};
+    if(!state.ledgerMeta || typeof state.ledgerMeta !== 'object') state.ledgerMeta = {};
+    const seq = (Number(state.ledgerMeta.seq) || 0) + 1;
+    state.ledgerMeta.seq = seq;
     const entry = Object.assign({
+      seq,
       at: fmtDateTime(new Date(now)),
       atIso: new Date(now).toISOString(),
       type,
+      category: /^task\./.test(type) ? 'task' : (/^focus\./.test(type) ? 'focus' : 'other'),
       delta: d,
-      balanceAfter: Math.round(state.stardust)
-    }, meta || {});
+      balanceAfter: Math.round(state.stardust),
+      source: 'recorded'
+    }, m);
+    if(m.auditOnly) entry.category = 'audit';
     if(!Array.isArray(state.ledger)) state.ledger = [];
     state.ledger.push(entry);
     if(state.ledger.length > MAX_LEDGER) state.ledger.splice(0, state.ledger.length - MAX_LEDGER);
@@ -1933,8 +2093,11 @@
       : (plannedSec > 0 ? Math.round(clamp01(focusSec / plannedSec) * 100) : 100);
 
     const project = (timer.task && String(timer.task.text || '').trim()) || '未关联任务';
+    const linkedTask = timer.task || null;
+    const rewardDust = Math.max(0, Math.floor(Number(opts.rewardDust) || 0));
+    const bd = opts.dustBreakdown && typeof opts.dustBreakdown === 'object' ? opts.dustBreakdown : {};
     const session = {
-      id: uid(),
+      id: opts.id || uid(),
       date: dateStr(new Date(startedAtMs)),
       project,
       taskId: timer.task ? timer.task.id : null,
@@ -1950,7 +2113,13 @@
       plannedSeconds: plannedSec,
       completionPercent,
       pausedSeconds: Math.max(0, Math.round(pausedMs / 1000)),
-      rewardDust: Math.max(0, Math.floor(Number(opts.rewardDust) || 0)),
+      rewardDust,
+      // 星尘构成：基础 / 稀有加成 / 顺手完成任务，便于与流水逐项核对
+      dustBreakdown: {
+        base: Math.max(0, Math.round(Number(bd.base) || 0)),
+        rarityBonus: Math.max(0, Math.round(Number(bd.rarityBonus) || 0)),
+        taskBonus: Math.max(0, Math.round(Number(bd.taskBonus) || 0))
+      },
       evolutionPercent: Math.max(0, Math.round(Number(opts.evolutionPercent) || 0)),
       // 结束原因 / 是否算一次「有效观测」（>=3 分钟且有收益）
       endReason: opts.endReason || 'unknown',
@@ -1959,8 +2128,21 @@
         ? !!opts.valid
         : (focusSec >= MIN_REWARD_SECONDS && (opts.mode === 'complete' || opts.mode === 'partial')),
       taskDoneByThis: !!opts.taskDoneByThis,
+      // 任务关联的完整语义（替代单一布尔）
+      taskLink: {
+        taskId: linkedTask ? linkedTask.id : null,
+        text: linkedTask ? String(linkedTask.text || '') : null,
+        linked: !!linkedTask,
+        alreadyDoneAtStart: !!opts.taskAlreadyDone,
+        completedByThis: !!opts.taskDoneByThis,
+        undoneAfter: false,
+        autoComplete: true,               // 当前产品规则：绑定任务的有效专注会自动完成任务
+        progressSeconds: focusSec
+      },
       quickExit: focusSec < 60            // 误触/秒退：低于 1 分钟单独标记
     };
+    if(opts.taskBonusRevoked) session.taskBonusRevoked = true;
+    if(opts.legacy) session.legacy = true;
 
     state.focusSessions.push(session);
     if(state.focusSessions.length > MAX_FOCUS_SESSIONS){
@@ -2001,6 +2183,7 @@
     timer.running = false;
     cancelAnimationFrame(timer.raf);
     timer.phase = 'result';
+    clearLiveSnapshot();
 
     const def = timer.def;
     const total = Math.floor(timer.duration);
@@ -2033,19 +2216,24 @@
 
     touchStreak();
 
-    // 奖励：基础 20 + 稀有加成 + 顺手完成任务 +10
+    // 奖励：基础 20 + 稀有加成 + 顺手完成任务 +10（任务奖励单独入账，撤销时可逐笔回退）
     const baseGain = 20 + rar.bonus;
-    let gain = baseGain;
+    const rarityBonus = rar.bonus;
     let taskBonus = 0;
     let taskDoneByThis = false;
-    if(timer.task && !timer.task.done){
-      timer.task.done = true;
-      gain += 10;
+    const linkedTask = timer.task || null;
+    const taskAlreadyDone = !!(linkedTask && linkedTask.done);
+    if(linkedTask && !linkedTask.done){
+      linkedTask.done = true;
+      linkedTask.pt = 1;
+      linkedTask.completedAtIso = new Date().toISOString();
+      linkedTask.completionSource = 'focus';
       taskBonus = 10;
       taskDoneByThis = true;
     }
+    const gain = baseGain + taskBonus;
     const beforeLv = levelOf(state.stardust).lv;
-    state.stardust += gain;
+    state.stardust += baseGain;
     // 星运：普通 +1；开到少见 -1；稀有 / 传说 直接重置为默认值 0
     const luckBefore = state.checkinCount;
     let luckNote = '星运 +1';
@@ -2069,25 +2257,40 @@
       planetId: def.id,
       planetName: def.name,
       rewardDust: gain,
+      dustBreakdown: { base: 20, rarityBonus, taskBonus },
       evolutionPercent: 100,
       endReason: 'completed',
       valid: true,
-      taskDoneByThis
+      taskDoneByThis,
+      taskAlreadyDone
     });
+    if(linkedTask && taskBonus && completeSession){
+      linkedTask.focusSessionId = completeSession.id;   // 撤销完成时据此回退这笔 +10
+    }
     timer.cycleFocus += total;
     timer.cycleDust += gain;
-    logLedger('focus.complete', gain, {
+    logLedger('focus.complete', baseGain, {
       sessionId: completeSession ? completeSession.id : null,
       project: completeSession ? completeSession.project : null,
       taskId: completeSession ? completeSession.taskId : null,
       planetId: def.id,
       planetName: def.name,
       rarity: def.rarity,
-      base: baseGain,
-      rarityBonus: rar.bonus,
-      taskBonus,
+      base: 20,
+      rarityBonus,
+      taskBonus: 0,
       levelBefore: beforeLv
     });
+    if(taskBonus){
+      state.stardust += taskBonus;
+      logLedger('task.auto-complete', taskBonus, {
+        sessionId: completeSession ? completeSession.id : null,
+        taskId: linkedTask ? linkedTask.id : null,
+        task: linkedTask ? String(linkedTask.text || '') : null,
+        source: 'focus',
+        note: '绑定任务的有效观测自动完成任务'
+      });
+    }
 
     const hasMore = setupNextAfterRound();
     saveState();
@@ -2104,6 +2307,7 @@
     if(timer.phase !== 'focus' || !timer.running) return;
     timer.running = false;
     cancelAnimationFrame(timer.raf);
+    clearLiveSnapshot();
 
     const def = timer.def;
     const elapsed = Math.min(timer.elapsed, timer.duration);
@@ -2128,7 +2332,7 @@
 
     // 低于 3 分钟：只记录时长
     if(total < MIN_REWARD_SECONDS || elapsed < MIN_REWARD_SECONDS){
-      addFocusSession({
+      const lowSession = addFocusSession({
         mode: 'low',
         focusSeconds: focusSec,
         plannedSeconds: total,
@@ -2136,9 +2340,18 @@
         planetId: null,
         planetName: null,
         rewardDust: 0,
+        dustBreakdown: { base: 0, rarityBonus: 0, taskBonus: 0 },
         evolutionPercent: 0,
-        endReason: 'too-short'
+        endReason: 'too-short',
+        taskAlreadyDone: !!(timer.task && timer.task.done)
       });
+      if(focusSec >= AUDIT_MIN_SECONDS){
+        logLedger('focus.audit', 0, {
+          auditOnly: true, sessionId: lowSession ? lowSession.id : null,
+          mode: 'low', endReason: 'too-short',
+          note: '不足 3 分钟：只记时长、不给星尘（保留一条 0 值审计记录便于解释）'
+        });
+      }
       saveState();
       render();
       showTimerResult(def, { mode: 'low', focusSec, tag: '中途退出 · 仅记录时长' });
@@ -2148,7 +2361,7 @@
 
     // 硬核模式：中途退出收益清零
     if(timerSettings.hardcore){
-      addFocusSession({
+      const hcSession = addFocusSession({
         mode: 'hardcore',
         focusSeconds: focusSec,
         plannedSeconds: total,
@@ -2156,8 +2369,15 @@
         planetId: def.id,
         planetName: def.name,
         rewardDust: 0,
+        dustBreakdown: { base: 0, rarityBonus: 0, taskBonus: 0 },
         evolutionPercent: 0,
-        endReason: 'hardcore-exit'
+        endReason: 'hardcore-exit',
+        taskAlreadyDone: !!(timer.task && timer.task.done)
+      });
+      logLedger('focus.audit', 0, {
+        auditOnly: true, sessionId: hcSession ? hcSession.id : null,
+        mode: 'hardcore', endReason: 'hardcore-exit',
+        note: '硬核模式中途退出：收益清零（0 值审计记录）'
       });
       saveState();
       render();
@@ -2173,6 +2393,7 @@
     state.stardust += gain;
     timer.cycleDust += gain;
     const evo = addPlanetProgress(def.id, ratio);
+    const partialBase = Math.floor(20 * ratio);
     const partialSession = addFocusSession({
       mode: 'partial',
       focusSeconds: focusSec,
@@ -2181,9 +2402,11 @@
       planetId: def.id,
       planetName: def.name,
       rewardDust: gain,
+      dustBreakdown: { base: partialBase, rarityBonus: gain - partialBase, taskBonus: 0 },
       evolutionPercent: ratio * 100,
       endReason: reason || 'manual-exit',
-      valid: focusSec >= MIN_REWARD_SECONDS
+      valid: focusSec >= MIN_REWARD_SECONDS,
+      taskAlreadyDone: !!(timer.task && timer.task.done)
     });
     logLedger('focus.partial', gain, {
       sessionId: partialSession ? partialSession.id : null,
@@ -2193,7 +2416,11 @@
       planetName: def.name,
       rarity: def.rarity,
       ratio: Math.round(ratio * 100),
-      levelBefore: beforeLv
+      base: partialBase,
+      rarityBonus: gain - partialBase,
+      taskBonus: 0,
+      levelBefore: beforeLv,
+      note: '中途退出按完成比例结算：任务不会因此自动完成，进度记在 session.taskLink.progressSeconds'
     });
     saveState();
     render();
@@ -3098,7 +3325,7 @@
   renderLocalMusic();
 
   /* ---------- 13. JSON 导出 ---------- */
-  const AI_SCHEMA = 'starlog.ai.v2';
+  const AI_SCHEMA = 'starlog.ai.v3';
   const AI_HISTORY_DAYS_IN_SUMMARY = 14;
   function fmtDateTime(d = new Date()){
     return `${dateStr(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -3140,15 +3367,48 @@
         completionPercent: Math.max(0, Math.min(100, Math.round(Number(s.completionPercent) || 0))),
         pausedSeconds: Math.max(0, Math.round(Number(s.pausedSeconds) || 0)),
         rewardDust: Math.max(0, Math.round(Number(s.rewardDust) || 0)),
+        dustBreakdown: s.dustBreakdown && typeof s.dustBreakdown === 'object'
+          ? {
+              base: Math.max(0, Math.round(Number(s.dustBreakdown.base) || 0)),
+              rarityBonus: Math.max(0, Math.round(Number(s.dustBreakdown.rarityBonus) || 0)),
+              taskBonus: Math.max(0, Math.round(Number(s.dustBreakdown.taskBonus) || 0))
+            }
+          : null,
+        taskBonusRevoked: !!s.taskBonusRevoked,
+        effectiveDust: Math.max(0, Math.round(Number(s.rewardDust) || 0) - (s.taskBonusRevoked ? 10 : 0)),
         evolutionPercent: Math.max(0, Math.min(100, Math.round(Number(s.evolutionPercent) || 0))),
-        endReason: s.endReason || 'unknown',
+        endReason: s.endReason || 'legacy-unknown',
+        // 没有星尘构成 = 旧版本写入（v3 起每条会话都会带 dustBreakdown）
+        legacy: !!s.legacy || !s.dustBreakdown,
+        recovered: !!s.recovered,
         credited: s.credited != null
           ? !!s.credited
           : (s.mode === 'complete' || s.mode === 'partial'),
         valid: s.valid != null
           ? !!s.valid
           : (Math.max(0, Number(s.focusSeconds) || 0) >= MIN_REWARD_SECONDS && (s.mode === 'complete' || s.mode === 'partial')),
-        taskDoneByThis: !!s.taskDoneByThis,
+        taskDoneByThis: !!(s.taskLink ? (s.taskLink.completedByThis && !s.taskLink.undoneAfter) : s.taskDoneByThis),
+        taskLink: s.taskLink && typeof s.taskLink === 'object'
+          ? {
+              taskId: s.taskLink.taskId || null,
+              text: s.taskLink.text || null,
+              linked: !!s.taskLink.linked,
+              alreadyDoneAtStart: !!s.taskLink.alreadyDoneAtStart,
+              completedByThis: !!s.taskLink.completedByThis,
+              undoneAfter: !!s.taskLink.undoneAfter,
+              autoComplete: s.taskLink.autoComplete !== false,
+              progressSeconds: Math.max(0, Math.round(Number(s.taskLink.progressSeconds) || 0))
+            }
+          : {
+              taskId: s.taskId || null,
+              text: s.project || null,
+              linked: !!s.taskId,
+              alreadyDoneAtStart: false,
+              completedByThis: !!s.taskDoneByThis,
+              undoneAfter: false,
+              autoComplete: true,
+              progressSeconds: Math.max(0, Math.round(Number(s.focusSeconds) || 0))
+            },
         quickExit: Math.max(0, Number(s.focusSeconds) || 0) < 60
       }))
       .sort((a, b) => String(a.startedAtIso || a.startedAt || '').localeCompare(String(b.startedAtIso || b.startedAt || '')));
@@ -3182,6 +3442,118 @@
     return Array.from(map.values())
       .map(p => Object.assign(p, { totalMinutes: Math.round(p.totalSeconds / 60 * 10) / 10 }))
       .sort((a, b) => b.totalSeconds - a.totalSeconds);
+  }
+
+  /** 星尘账本：期初 + 逐笔流水 + 回填，四者可互相核对 */
+  function buildLedgerView(sessions){
+    const recorded = (Array.isArray(state.ledger) ? state.ledger : []).map(e => {
+      const type = e.type || 'unknown';
+      return {
+        seq: Number(e.seq) || null,
+        at: e.at || null,
+        atIso: e.atIso || null,
+        type,
+        category: e.auditOnly ? 'audit'
+          : (e.category || (/^task\./.test(type) ? 'task' : (/^focus\./.test(type) ? 'focus' : 'other'))),
+        delta: Math.round(Number(e.delta) || 0),
+        balanceAfter: isFinite(Number(e.balanceAfter)) ? Math.round(Number(e.balanceAfter)) : null,
+        source: 'recorded',
+        auditOnly: !!e.auditOnly,
+        sessionId: e.sessionId || null,
+        taskId: e.taskId || null,
+        project: e.project || e.task || null,
+        planetName: e.planetName || null,
+        rarity: e.rarity || null,
+        note: e.note || null
+      };
+    });
+    const backfill = (Array.isArray(state.ledgerBackfill) ? state.ledgerBackfill : []).map(e => ({
+      seq: null,
+      at: e.at || null,
+      atIso: e.atIso || null,
+      type: e.type || 'focus.backfill',
+      category: 'focus',
+      delta: Math.round(Number(e.delta) || 0),
+      balanceAfter: null,
+      source: 'reconstructed',
+      auditOnly: false,
+      sessionId: e.sessionId || null,
+      taskId: null,
+      project: e.project || null,
+      planetName: null,
+      rarity: null,
+      note: e.note || null
+    }));
+
+    const closing = Math.round(state.stardust);
+    const totalDelta = recorded.concat(backfill).reduce((n, e) => n + e.delta, 0);
+    const opening = closing - totalDelta;
+
+    const epoch = (state.ledgerMeta && state.ledgerMeta.epoch) || null;
+    const byType = recorded.concat(backfill).reduce((acc, e) => {
+      acc[e.type] = acc[e.type] || { count: 0, delta: 0 };
+      acc[e.type].count += 1;
+      acc[e.type].delta += e.delta;
+      return acc;
+    }, {});
+
+    // 会话侧合计：撤销过任务奖励的会话按有效值计
+    const sessionDust = sessions.reduce((n, x) => n + (Number(x.effectiveDust) || 0), 0);
+    const sessionDustRaw = sessions.reduce((n, x) => n + x.rewardDust, 0);
+    const sessionDustRevoked = sessionDustRaw - sessionDust;
+    // 流水侧：带 sessionId 的记账 + 全部回填 = 来自观测的星尘
+    const focusLogged = recorded.concat(backfill)
+      .filter(e => e.sessionId && !e.auditOnly)
+      .reduce((n, e) => n + e.delta, 0);
+    const taskOnlyDust = recorded
+      .filter(e => !e.sessionId && e.category === 'task' && !e.auditOnly)
+      .reduce((n, e) => n + e.delta, 0);
+    const otherDust = recorded
+      .filter(e => !e.sessionId && e.category !== 'task' && !e.auditOnly)
+      .reduce((n, e) => n + e.delta, 0);
+
+    // 逐笔余额链：只看记账条目（回填的历史条目没有 balanceAfter）
+    let chainOk = true, prev = null;
+    recorded.forEach(e => {
+      if(e.auditOnly || e.balanceAfter == null) return;
+      if(prev != null && prev + e.delta !== e.balanceAfter) chainOk = false;
+      prev = e.balanceAfter;
+    });
+
+    const epochOk = !epoch || epoch.balanceBefore == null ? null : (opening === epoch.balanceBefore);
+    const checks = [
+      { id: 'balance', desc: '期初 + 流水合计 = 期末余额', expected: closing, actual: opening + totalDelta, ok: opening + totalDelta === closing },
+      { id: 'session', desc: 'Σ 会话有效星尘 = Σ 观测相关流水（含回填）', expected: sessionDust, actual: focusLogged, ok: sessionDust === focusLogged },
+      { id: 'chain', desc: '逐笔 balanceAfter 首尾相接', ok: chainOk },
+      { id: 'epoch', desc: '期初余额 = 首笔流水之前的余额', ok: epochOk }
+    ].filter(c => c.ok !== null);
+
+    return {
+      currency: '星尘',
+      epoch: epoch ? {
+        atIso: epoch.atIso || null,
+        balanceBefore: epoch.balanceBefore == null ? null : Math.round(epoch.balanceBefore),
+        reason: epoch.reason || null
+      } : null,
+      opening: {
+        balance: opening,
+        note: '期初 = 期末 − 流水合计；这是记账功能上线前的存量，不是“错误余额”'
+      },
+      closingBalance: closing,
+      totalDelta,
+      breakdown: { focusLogged, taskOnlyDust, otherDust, sessionDust, sessionDustRaw, sessionDustRevoked },
+      count: recorded.length + backfill.length,
+      recordedCount: recorded.length,
+      backfillCount: backfill.length,
+      byType,
+      reconcile: {
+        ok: checks.every(c => c.ok),
+        sessionVsLedger: sessionDust - focusLogged,
+        checks
+      },
+      entries: recorded.concat(backfill)
+        .sort((a, b) => String(a.atIso || '').localeCompare(String(b.atIso || '')))
+    };
   }
 
   /** 生成给 AI 阅读的结构化快照（纯 JSON 数据，不包含函数/循环引用） */
@@ -3259,7 +3631,7 @@
       }
       t.attempts += 1;
       t.attemptSeconds += x.focusSeconds;
-      t.dust += x.rewardDust;
+      t.dust += x.effectiveDust;
       if(x.valid){ t.validCount += 1; t.validSeconds += x.focusSeconds; }
       if(x.startedAtIso && (!t.lastAtIso || x.startedAtIso > t.lastAtIso)) t.lastAtIso = x.startedAtIso;
       if(t.taskId == null && x.taskId) t.taskId = x.taskId;
@@ -3277,42 +3649,60 @@
       lastSessionAt: t.lastAtIso || null
     })).sort((a, b) => b.validMinutes - a.validMinutes || b.attemptMinutes - a.attemptMinutes);
 
+    // 按任务聚合时，撤销过任务奖励的会话按有效值计
+    const byTaskIdMap = new Map();
+    for(const x of sessions){
+      if(!x.taskId) continue;
+      const prev = byTaskIdMap.get(x.taskId) || { attempts: 0, validCount: 0, validSeconds: 0, dust: 0, progressSeconds: 0, lastSessionAt: null };
+      prev.attempts += 1;
+      prev.dust += x.effectiveDust;
+      prev.progressSeconds += x.focusSeconds;
+      if(x.valid){ prev.validCount += 1; prev.validSeconds += x.focusSeconds; }
+      if(x.startedAtIso && (!prev.lastSessionAt || x.startedAtIso > prev.lastSessionAt)) prev.lastSessionAt = x.startedAtIso;
+      byTaskIdMap.set(x.taskId, prev);
+    }
     const taskDetail = []
       .concat(orderedTasks(state.dailyTasks).map(t => ({ t, kind: 'daily' })))
       .concat(orderedTasks(state.tasks).map(t => ({ t, kind: 'free' })))
       .map(({ t, kind }) => {
-        const stat = byTaskMap.get(String(t.text || '').trim());
+        const byId = byTaskIdMap.get(t.id) || null;
+        const byText = byTaskMap.get(String(t.text || '').trim()) || null;
+        const stat = byId || byText;
         return {
           id: t.id,
           text: t.text,
           kind,
           done: !!t.done,
+          completionSource: t.completedAtIso ? (t.completionSource || 'unknown') : null,
+          completedAtIso: t.completedAtIso || null,
+          autoCompletedBySessionId: t.focusSessionId || null,
           repeat: t.repeat ? Object.assign({}, t.repeat) : null,
           focus: stat ? {
             attempts: stat.attempts,
             validCount: stat.validCount,
             validMinutes: Math.round(stat.validSeconds / 60 * 10) / 10,
-            dust: stat.dust,
-            lastSessionAt: stat.lastAtIso || null
-          } : { attempts: 0, validCount: 0, validMinutes: 0, dust: 0, lastSessionAt: null }
+            progressMinutes: Math.round((byId ? stat.progressSeconds : stat.attemptSeconds) / 60 * 10) / 10,
+            dust: byId ? stat.dust : stat.dust,
+            lastSessionAt: byId ? (stat.lastSessionAt || null) : (stat.lastAtIso || null)
+          } : { attempts: 0, validCount: 0, validMinutes: 0, progressMinutes: 0, dust: 0, lastSessionAt: null }
         };
       });
 
-    const ledgerEntries = Array.isArray(state.ledger) ? state.ledger.slice() : [];
-    const ledgerDelta = ledgerEntries.reduce((n, e) => n + (Math.round(Number(e.delta) || 0)), 0);
-    const ledgerByType = ledgerEntries.reduce((acc, e) => {
-      const k = e.type || 'unknown';
-      acc[k] = acc[k] || { count: 0, delta: 0 };
-      acc[k].count += 1;
-      acc[k].delta += Math.round(Number(e.delta) || 0);
-      return acc;
-    }, {});
+    const ledgerView = buildLedgerView(sessions);
 
     return {
       schema: AI_SCHEMA,
       app: 'StarLog 星图志',
       generatedAt: fmtDateTime(),
       generatedAtIso: new Date().toISOString(),
+      provenance: {
+        appVersion: APP_VERSION,
+        sessionSchema: 3,
+        ledgerSchema: 3,
+        ledgerEnabledAtIso: (state.ledgerMeta && state.ledgerMeta.epoch && state.ledgerMeta.epoch.atIso) || null,
+        ledgerEnabledReason: (state.ledgerMeta && state.ledgerMeta.epoch && state.ledgerMeta.epoch.reason) || null,
+        note: '若 session.legacy = true，说明这条会话来自没有 endReason / 星尘构成的旧版本，缺省值不是新逻辑的空值'
+      },
       profile: {
         level: info.lv,
         title: info.title,
@@ -3375,13 +3765,21 @@
         currency: '星尘',
         levelRule: '每级门槛 = 60 × 当前等级；累计星尘到 60、180、360… 依次升到 2、3、4 级',
         dustRules: [
-          { event: 'task.complete', formula: '10 + min(max(连续天数−1,0),5)', range: [10, 15] },
-          { event: 'task.undo', formula: '扣回 10（取消完成）' },
-          { event: 'focus.complete', formula: '20 + 稀有加成 + 顺手完成任务 10' },
+          { event: 'task.complete', formula: '10 + min(max(连续天数−1,0),5)', range: [10, 15], source: 'manual' },
+          { event: 'task.undo', formula: '扣回 10（取消完成；若来自专注自动完成，同时回退该会话 taskBonus）' },
+          { event: 'focus.complete', formula: '20 + 稀有加成（任务奖励另记一笔 task.auto-complete）' },
+          { event: 'task.auto-complete', formula: '10（绑定任务的有效观测自动完成任务时单独入账）' },
           { event: 'focus.partial', formula: 'floor((20 + 稀有加成) × 完成比例)' },
-          { event: 'focus.low', formula: '0（不足 3 分钟只记录时长）' },
-          { event: 'focus.hardcore', formula: '0（硬核模式中途退出清零）' }
+          { event: 'focus.low', formula: '0（不足 3 分钟只记录时长，≥60 秒留 0 值审计流水）' },
+          { event: 'focus.hardcore', formula: '0（硬核模式中途退出清零，留 0 值审计流水）' },
+          { event: 'focus.audit', formula: '0（审计用，不影响余额，可解释每次没给星尘的原因）' },
+          { event: 'focus.backfill', formula: '旧版本已发星尘的事后回填，balanceAfter 为空' }
         ],
+        autoCompleteTaskRule: {
+          enabled: true,
+          note: '当前规则：绑定任务的有效观测（complete）会自动把任务置为完成并给 10 星尘；中途退出只累加进度不自动完成；用户仍可手动勾选 / 取消',
+          manualFallback: '任何时候都能手动勾选任务（10 + 连续天数加成）'
+        },
         rarityBonus: { common: 10, uncommon: 25, rare: 50, legendary: 100 },
         minRewardSeconds: MIN_REWARD_SECONDS,
         luckCap: LUCK_CAP,
@@ -3389,14 +3787,10 @@
       },
       ledger: {
         openings: {
-          note: 'earlyBalance 是流水功能上线前就已有的余额（无明细）；之后每一笔都能对上',
-          earlyBalance: Math.max(0, Math.round(state.stardust) - ledgerDelta)
+          note: 'earlyBalance = 期初余额（记账上线前的存量）；回填条目会把旧版本发放的星尘补进 entries，可在 reconcile 里核对',
+          earlyBalance: Math.max(0, ledgerView.opening.balance)
         },
-        closingBalance: Math.round(state.stardust),
-        totalDelta: ledgerDelta,
-        count: ledgerEntries.length,
-        byType: ledgerByType,
-        entries: ledgerEntries
+        ...ledgerView
       },
       history,
       observation: {
@@ -3453,7 +3847,8 @@
     lines.push(`- 专注：累计 ${f.totalMinutes} 分钟 · 活跃 ${f.activeDays} 天 · 今日记录 ${snap.hasHistoryToday ? '有' : '无'}`);
     lines.push(`- 逐次观测：已记录 ${f.sessionCount} 次${f.untrackedSeconds > 0 ? `（另有 ${Math.round(f.untrackedSeconds / 60)} 分钟为升级前的每日汇总，无项目/时间段明细）` : ''}`);
     lines.push(`- 有效观测：${f.validCount}/${f.attemptCount} 次已计入奖励（${f.validMinutes} 分钟，有效率 ${f.validRate}%）；其余为不足 3 分钟的尝试或硬核清零`);
-    lines.push(`- 星尘流水：${snap.ledger.count} 笔 · 开账 ${snap.ledger.openings.earlyBalance} → 当前 ${snap.ledger.closingBalance}（星尘 = 经验值，等级由累计星尘决定）`);
+    lines.push(`- 星尘流水：${snap.ledger.count} 笔（其中 ${snap.ledger.backfillCount} 笔为旧数据回填）· 期初 ${snap.ledger.openings.earlyBalance} + 变动 ${snap.ledger.totalDelta} = 当前 ${snap.ledger.closingBalance}（星尘 = 经验值，等级由累计星尘决定）`);
+    lines.push(`- 账本核对：${snap.ledger.reconcile.ok ? '通过 ✓' : '不通过 ✗'} · Σ会话星尘 ${snap.ledger.breakdown.sessionDust} vs Σ观测流水 ${snap.ledger.breakdown.focusLogged}（差 ${snap.ledger.reconcile.sessionVsLedger}）`);
     lines.push(`- 收藏：星球 ${c.planetsOwned}/${c.planetsTotal} · 星座图鉴 ${c.chartsCollected}/${c.chartsTotal} · 当前星点 ${c.chartPoints}/5`);
     lines.push('');
     lines.push('## 今日任务（' + t.done + '/' + t.total + '）');
