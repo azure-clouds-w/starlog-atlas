@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122812" />
+  <link rel="stylesheet" href="style.css?v=2026122813" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -73,6 +73,7 @@
         <div class="card-head">
           <h2>今日星程</h2>
           <span class="head-right">
+            <button id="taskSortBtn" class="sort-btn" type="button" title="排序 / 删除任务">≡</button>
             <span class="badge prog-num" id="progText">0/0</span>
           </span>
         </div>
@@ -351,7 +352,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122812"></script>
+  <script src="app.js?v=2026122813"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
