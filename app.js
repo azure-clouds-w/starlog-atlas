@@ -303,7 +303,6 @@
 
     // 任务列表
     renderMergedTasks($('taskList'), orderedTasks(state.dailyTasks), orderedTasks(state.tasks));
-    $('empty').classList.toggle('show', state.tasks.length === 0 && state.dailyTasks.length === 0);
 
     // 合并进度：每日固定 + 今日自由算在一起
     const allTotal = state.dailyTasks.length + state.tasks.length;
@@ -324,7 +323,7 @@
 
   function makeTaskRow(task, kind){
     const li = document.createElement('li');
-    li.className = 'task' + (task.done ? ' done' : '') + (kind === 'daily' ? ' is-daily' : '');
+    li.className = 'task' + (task.done ? ' done' : '');
     li.dataset.id = task.id;
     li.dataset.kind = kind;
 
