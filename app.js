@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122809';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122810';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -849,7 +849,7 @@
         }
         return;
       }
-      openTimer(task, kind);
+      openTimer(task, kind, { autoStart: true });   // 设置过的任务：点一下直接开跑，沿用上次设置
     });
   }
   bindList($('taskList'));
@@ -1388,7 +1388,7 @@
     return defaultBreakFor(min);
   }
 
-  function openTimer(task, kind){
+  function openTimer(task, kind, opt){
     timer.task = task;
     timer.taskKind = kind || (state.dailyTasks.includes(task) ? 'daily' : 'free');
     timer.startedAt = 0;
@@ -1439,9 +1439,22 @@
     updateDurationChips();
     syncDurationUI();
     timer.planetChoices = buildPlanetChoices();   // 每次打开弹窗刷新一次，打开期间不再重抽
+    // 沿用这个任务上次用的观测星球（不在本次候选里就补进第一格）
+    if(preset && preset.planetId){
+      const pid = String(preset.planetId);
+      if(pid === 'random'){ timer.pick = 'random'; }
+      else if(getPlanet(pid)){
+        if(!timer.planetChoices.includes(pid)){
+          timer.planetChoices = [pid].concat(timer.planetChoices).slice(0, PICKER_MAX_PLANETS);
+        }
+        timer.pick = pid;
+      }
+    }
     buildPlanetPicker();
     showTimerPanel('setup');
     openOverlay('timerOverlay');
+    // 点任务直接开跑：跳过 ①②③ 设置，沿用上次的时长与星球
+    if(opt && opt.autoStart) $('startTimerBtn').click();
   }
 
   function loadTimerSettingsUI(){
@@ -1955,6 +1968,7 @@
       timer.task.focusPreset = {
         minutes: Math.round(timer.duration / 60),
         custom: !!timer.customMode,
+        planetId: timer.isRandom ? 'random' : timer.pick,
         updatedAtIso: new Date().toISOString()
       };
     }
@@ -3921,6 +3935,9 @@
             ? {
                 minutes: Math.round(Number(t.focusPreset.minutes)),
                 custom: !!t.focusPreset.custom,
+                planetId: t.focusPreset.planetId || null,
+                planetName: t.focusPreset.planetId && t.focusPreset.planetId !== 'random'
+                  ? ((getPlanet(t.focusPreset.planetId) || {}).name || null) : (t.focusPreset.planetId === 'random' ? '随机跃迁' : null),
                 updatedAtIso: t.focusPreset.updatedAtIso || null
               }
             : null,
