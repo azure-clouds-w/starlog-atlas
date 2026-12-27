@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122806';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122808';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -768,14 +768,47 @@
     }
   }
 
+  let pressTimer = 0;        // 长按计时器
+  let longPressDone = null;  // {id, done} 长按已处理，用于忽略随后那一次重复 click
+
   function bindList(ul){
-    ul.addEventListener('click', e => {
+    const taskFromEvent = e => {
       const li = e.target.closest('.task');
-      if(!li) return;
+      if(!li) return null;
       const kind = li.dataset.kind === 'daily' ? 'daily' : 'free';
       const list = kind === 'daily' ? state.dailyTasks : state.tasks;
       const task = list.find(t => t.id === li.dataset.id);
-      if(!task) return;
+      return task ? { task, kind, list, li } : null;
+    };
+
+    // 长按 550ms：手动勾选 / 取消（不开计时器）
+    ul.addEventListener('pointerdown', e => {
+      if(e.target.closest('.del') || e.target.closest('.focus')) return;
+      const hit = taskFromEvent(e);
+      if(!hit) return;
+      longPressDone = null;
+      if(pressTimer) clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        pressTimer = 0;
+        toggleTask(hit.task);
+        longPressDone = { id: hit.task.id, done: !!hit.task.done };
+        beep(520, .06, 'square', .04);
+      }, 550);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => {
+      ul.addEventListener(ev, () => {
+        if(pressTimer){ clearTimeout(pressTimer); pressTimer = 0; }
+      });
+    });
+
+    ul.addEventListener('contextmenu', e => {
+      if(e.target.closest('.task')) e.preventDefault();
+    });
+
+    ul.addEventListener('click', e => {
+      const hit = taskFromEvent(e);
+      if(!hit) return;
+      const { task, kind, list } = hit;
 
       if(e.target.closest('.del')){
         const idx = list.indexOf(task);
@@ -785,11 +818,18 @@
         beep(300, .07, 'triangle', .04);
         return;
       }
-      if(e.target.closest('.focus')){
-        openTimer(task, kind);
+      if(e.target.closest('.focus')){ openTimer(task, kind); return; }
+      if(longPressDone && longPressDone.id === task.id && !!task.done === longPressDone.done){
+        longPressDone = null; return;   // 长按后浏览器补发的 click，忽略
+      }
+
+      // 已完成的再点 = 取消完成；未完成的点 = 进入这个任务的专注界面（带它保存的时长）
+      if(task.done){ toggleTask(task); return; }
+      if(timer.phase === 'focus' && timer.running){
+        toast('正在观测中 · 先结束当前观测');
         return;
       }
-      toggleTask(task);
+      openTimer(task, kind);
     });
   }
   bindList($('taskList'));
@@ -1365,6 +1405,16 @@
     loadTimerSettingsUI();
     $('customMin').value = timerSettings.customMinutes;
     setCustomPanel(false);
+    // 这个任务上次用过的时长 = 它的“专注设置”
+    const preset = (task && task.focusPreset && isFinite(Number(task.focusPreset.minutes)))
+      ? task.focusPreset : null;
+    if(preset){
+      const m = clampInt(Number(preset.minutes), MIN_OBSERVE_MIN, MAX_OBSERVE_MIN, 45);
+      timer.duration = m * 60;
+      timer.customMode = !!preset.custom;
+      if(timer.customMode){ $('customMin').value = m; setCustomPanel(true); }
+    }
+    $('timerAutoHint').innerHTML = `完成后自动勾选 <strong>《${String(task.text || '').replace(/[<>&]/g, '')}》</strong>`;
     setCustomNote('输入 1～180 分钟，可用 ±5 微调；低于 3 分钟只记录专注时长。', false);
     renderFavorites();
     updateDurationChips();
@@ -1881,6 +1931,14 @@
     timer.cycleDust = 0;
     timer.lowReward = timer.duration < MIN_REWARD_SECONDS;
     timer.breakTotal = timerSettings.autoBreak ? breakMinutesFor(Math.round(timer.duration / 60)) * 60 : 0;
+    // 记住这个任务自己的专注设置，下次点它直接回到这个界面
+    if(timer.task){
+      timer.task.focusPreset = {
+        minutes: Math.round(timer.duration / 60),
+        custom: !!timer.customMode,
+        updatedAtIso: new Date().toISOString()
+      };
+    }
     startFocusRound();
   });
 
@@ -2399,6 +2457,7 @@
     if(afterInfo.lv > beforeLv) levelUp(afterInfo);
 
     showTimerResult(def, { mode: 'complete', rar, gain, isNew, evo, cycleDone: !hasMore, luckNote });
+    if(taskDoneByThis && linkedTask) toast(`${linkedTask.text} 已自动勾选 ✓`);
   }
 
   function exitFocusMidway(reason){
@@ -3837,6 +3896,14 @@
           })(),
           legacyFocus: legacyByTaskId.get(t.id) || null,
           repeat: t.repeat ? Object.assign({}, t.repeat) : null,
+          // 这个任务自己保存的专注设置（点它就直接回到这个界面）
+          focusPreset: t.focusPreset && isFinite(Number(t.focusPreset.minutes))
+            ? {
+                minutes: Math.round(Number(t.focusPreset.minutes)),
+                custom: !!t.focusPreset.custom,
+                updatedAtIso: t.focusPreset.updatedAtIso || null
+              }
+            : null,
           focus: stat ? {
             attempts: stat.attempts,
             validCount: stat.validCount,
