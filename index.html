@@ -31,7 +31,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122711" />
+  <link rel="stylesheet" href="style.css?v=2026122712" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -347,12 +347,23 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122711"></script>
+  <script src="app.js?v=2026122712"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () {});
+        navigator.serviceWorker.register('sw.js').then(function (reg) {
+          reg.update();
+        }).catch(function () {});
+        // 新版本接管后自动刷新一次，免得看到旧缓存
+        var switched = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (switched) return;
+          switched = true;
+          if (sessionStorage.getItem('sl-reloaded')) return;
+          sessionStorage.setItem('sl-reloaded', '1');
+          location.reload();
+        });
       });
     }
   </script>
