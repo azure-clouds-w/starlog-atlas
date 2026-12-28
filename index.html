@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122823" />
+  <link rel="stylesheet" href="style.css?v=2026122824" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -373,9 +373,10 @@
         <button id="exportPkgBtn" class="pixel-btn" type="button">导出备份</button>
         <button id="importPkgBtn" class="pixel-btn" type="button">导入备份</button>
       </div>
-      <p class="settings-hint" id="dataUsage">本机已用 0 MB / 共 0 首</p>
+      <p class="settings-hint" id="dataUsage">本机已用 0 B / 共 0 首</p>
       <p class="settings-hint" id="dataHint">备份含任务、专注记录与本地音乐文件；导入会覆盖本机数据。</p>
       <input id="importPkgInput" type="file" accept=".starlog,application/zip" hidden />
+      <button id="resetAllBtn" class="pixel-btn danger wide" type="button">重置全部数据</button>
 
       <button class="pixel-btn primary wide" type="button" data-close="settingsOverlay">完成</button>
     </div>
@@ -403,7 +404,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122823"></script>
+  <script src="app.js?v=2026122824"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
