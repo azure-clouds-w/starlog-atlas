@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122823';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122824';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -2257,6 +2257,7 @@
   });
 
   $('exportPkgBtn').addEventListener('click', exportPackage);
+  $('resetAllBtn').addEventListener('click', resetAllData);
   $('importPkgBtn').addEventListener('click', () => $('importPkgInput').click());
   $('importPkgInput').addEventListener('change', e => {
     const f = e.target.files && e.target.files[0];
@@ -4237,7 +4238,7 @@
     return `starlog-backup-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}.starlog`;
   }
 
-  function askConfirm(title, message, okText){
+  function askConfirm(title, message, okText, opts){
     return new Promise(resolve => {
       const overlay = $('confirmOverlay');
       const okBtn = $('confirmOk');
@@ -4246,11 +4247,13 @@
       $('confirmTitle').textContent = title || '确认';
       $('confirmMsg').textContent = message || '';
       okBtn.textContent = okText || '确认';
+      okBtn.classList.toggle('danger', !!(opts && opts.danger));
       let done = false;
       function finish(val){
         if(done) return;
         done = true;
         overlay.classList.remove('open');
+        okBtn.classList.remove('danger');
         okBtn.removeEventListener('click', onOk);
         cancelBtn.removeEventListener('click', onCancel);
         closeBtn.removeEventListener('click', onCancel);
@@ -4308,6 +4311,21 @@
     a.click();
     a.remove();
     setTimeout(() => { try{ URL.revokeObjectURL(url); }catch(e){ /* 忽略 */ } }, 1500);
+  }
+
+  async function resetAllData(){
+    const ok = await askConfirm(
+      '重置全部数据',
+      '将清空本机全部任务、专注记录、星尘账本与本地音乐，无法撤销。\n想留档的话，先点「导出备份」。',
+      '确认重置',
+      { danger: true }
+    );
+    if(!ok){ setDataHint('已取消重置。'); return; }
+    try{
+      [KEY, OLD_KEY, LM_STORAGE_KEY, MEDIA_BACKUP_KEY, LIVE_KEY].forEach(k => localStorage.removeItem(k));
+    }catch(e){ /* 忽略存储异常 */ }
+    try{ await mediaClearAll(); }catch(e){ /* 忽略库异常 */ }
+    location.reload();
   }
 
   async function exportPackage(){
