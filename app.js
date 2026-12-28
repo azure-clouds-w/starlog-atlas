@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122825';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122826';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -394,6 +394,7 @@
   }
 
   let state = loadState();
+  ensureTaskOrder(state);
   const timerSettings = state.timerSettings;
 
   // 等级门槛：升到下一级需要 60 × 当前等级 星尘
@@ -498,6 +499,20 @@
     return state.dailyTasks.filter(t => t.done).length + state.tasks.filter(t => t.done).length;
   }
 
+  /** 老数据补 order：首次迁移按「每日在前、今日在后」的现有顺序编号 */
+  function ensureTaskOrder(s = state){
+    const all = [...(s.dailyTasks || []), ...(s.tasks || [])];
+    if(all.some(t => !Number.isFinite(Number(t.order)))){
+      all.forEach((t, i) => { t.order = i; });
+      saveState(s);
+    }
+  }
+
+  function nextTaskOrder(){
+    const all = [...state.dailyTasks, ...state.tasks];
+    return all.reduce((m, t) => Math.max(m, Number(t.order) || 0), 0) + 1;
+  }
+
   /** 未完成在前、已完成在后；同组内按创建时间（数组顺序）排列 */
   function orderedTasks(list){
     return (list || [])
@@ -522,7 +537,7 @@
     // 任务列表：每日任务按各自的「重复」规则决定今天出不出现
     const todayISO = dateStr();
     const activeDaily = state.dailyTasks.filter(t => matchesRepeat(t.repeat, todayISO));
-    renderMergedTasks($('taskList'), orderedTasks(activeDaily), orderedTasks(state.tasks));
+    renderMergedTasks($('taskList'), [...activeDaily, ...state.tasks]);
 
     // 合并进度：今日到点的每日任务 + 今日自由任务
     const allTotal = activeDaily.length + state.tasks.length;
@@ -599,16 +614,10 @@
       check.textContent = '⠿';
       check.setAttribute('aria-label', '长按拖动排序');
       check.disabled = false;
-      const up = document.createElement('button');
-      up.type = 'button'; up.className = 'move up'; up.textContent = '↑';
-      up.setAttribute('aria-label', '上移');
-      const down = document.createElement('button');
-      down.type = 'button'; down.className = 'move down'; down.textContent = '↓';
-      down.setAttribute('aria-label', '下移');
       const del = document.createElement('button');
       del.type = 'button'; del.className = 'del'; del.textContent = '×';
       del.setAttribute('aria-label', '删除任务');
-      li.append(check, txt, up, down, del);
+      li.append(check, txt, del);
       return li;
     }
 
@@ -627,20 +636,17 @@
   }
 
   /** 每日固定与今日自由合成一条列表：每日在前，今日在后 */
-  function renderMergedTasks(ul, daily, free){
+  function renderMergedTasks(ul, tasks){
     const keepScroll = ul.scrollTop;   // 列表重建会重置滚动位置，先记下来，避免整页跳回顶部
     ul.innerHTML = '';
-    // 每日 / 自由任务各自已「未完成在前」，这里再整体收一次：
-    // 所有未完成（每日在前、自由在后）→ 所有已完成（同样每日在前），
-    // 保证任何一条完成的任务都沉到列表最底部，不会卡在自由任务中间。
-    const pendingDaily = daily.filter(t => !t.done);
-    const pendingFree = free.filter(t => !t.done);
-    const doneDaily = daily.filter(t => t.done);
-    const doneFree = free.filter(t => t.done);
-    pendingDaily.forEach(t => ul.appendChild(makeTaskRow(t, 'daily')));
-    pendingFree.forEach(t => ul.appendChild(makeTaskRow(t, 'free')));
-    doneDaily.forEach(t => ul.appendChild(makeTaskRow(t, 'daily')));
-    doneFree.forEach(t => ul.appendChild(makeTaskRow(t, 'free')));
+    // 每日 / 今日共用一条 order：拖动可以跨两类互换位置；
+    // 未完成永远在上、已完成沉到底部，各自内部按 order 排。
+    const byOrder = (a, b) => (Number(a.order) || 0) - (Number(b.order) || 0);
+    const pending = tasks.filter(t => !t.done).sort(byOrder);
+    const done = tasks.filter(t => t.done).sort(byOrder);
+    [...pending, ...done].forEach(t => {
+      ul.appendChild(makeTaskRow(t, state.dailyTasks.includes(t) ? 'daily' : 'free'));
+    });
     ul.scrollTop = keepScroll;
   }
 
@@ -863,6 +869,14 @@
       document.removeEventListener('pointerup', endDrag);
       document.removeEventListener('pointercancel', endDrag);
       drag = null;
+      // 松手后按屏幕上的真实顺序回写 order，保证拖到哪就停在哪
+      const all = [...state.dailyTasks, ...state.tasks];
+      const byId = new Map(all.map(t => [t.id, t]));
+      [...ul.querySelectorAll('.task')].forEach((li, i) => {
+        const t = byId.get(li.dataset.id);
+        if(t) t.order = i;
+      });
+      all.forEach((t, i) => { if(!ul.querySelector(`.task[data-id="${t.id}"]`)) t.order = 400 + i; });
       saveState();
       render();
     };
@@ -870,15 +884,12 @@
       if(!drag) return;
       const el = document.elementFromPoint(e.clientX, e.clientY);
       const over = el && el.closest && el.closest('#taskList .task');
-      if(!over || over === drag.li || over.dataset.kind !== drag.li.dataset.kind) return;
-      const overTask = drag.list.find(t => t.id === over.dataset.id);
-      if(!overTask) return;
-      if(reorderTo(drag.task, overTask, drag.list)){
-        const down = [...over.parentNode.children].indexOf(over) >
-                     [...drag.li.parentNode.children].indexOf(drag.li);
-        over.parentNode.insertBefore(drag.li, down ? over.nextSibling : over);
-        beep(560, .04, 'square', .03);
-      }
+      if(!over || over === drag.li) return;
+      if(over.classList.contains('done') !== drag.li.classList.contains('done')) return;  // 未完成 ↔ 已完成不互换
+      const down = [...over.parentNode.children].indexOf(over) >
+                   [...drag.li.parentNode.children].indexOf(drag.li);
+      over.parentNode.insertBefore(drag.li, down ? over.nextSibling : over);
+      beep(560, .04, 'square', .03);
     }
 
     // 长按 550ms：手动勾选 / 取消（不开计时器）
@@ -934,16 +945,6 @@
         return;
       }
       if(taskEditMode){
-        const mv = e.target.closest('.move');
-        if(mv){
-          if(moveTask(task, mv.classList.contains('up') ? -1 : 1, list)){
-            saveState();
-            render();
-            beep(520, .05, 'square', .035);
-          }else{
-            toast(mv.classList.contains('up') ? '已经是最上面一项' : '已经是最下面一项');
-          }
-        }
         return;   // 排序模式下点行本身不勾选、不进专注
       }
       if(e.target.closest('.focus')){ openTimer(task, kind); return; }
@@ -979,7 +980,7 @@
     const input = $('taskInput');
     const text = input.value.trim();
     if(!text){ input.focus(); return; }
-    state.tasks.push({ id: uid(), text, done: false });
+    state.tasks.push({ id: uid(), text, done: false, order: nextTaskOrder() });
     input.value = '';
     saveState();
     render();
@@ -1937,13 +1938,27 @@
     saveState();
     syncDurationUI();
   });
+  const meOpenBtn = $('meOpenBtn');
+  if(meOpenBtn){
+    meOpenBtn.addEventListener('click', () => {
+      openOverlay('meOverlay');
+      updateDataUsage();
+    });
+  }
+  const meOverlayEl = $('meOverlay');
+  if(meOverlayEl){
+    // 点任意一行先收起「我的」，再让它自己的浮层叠上来
+    meOverlayEl.addEventListener('click', e => {
+      if(e.target.closest('.me-row')) closeOverlay('meOverlay');
+    }, true);
+  }
+
   if($('settingsBtn')){
     $('settingsBtn').addEventListener('click', () => {
       loadTimerSettingsUI();
       syncDurationUI();
       syncRepeatRows();
       openOverlay('settingsOverlay');
-      updateDataUsage();
     });
 
     document.querySelectorAll('input[name="repeatMode"]').forEach(r => {
@@ -3090,7 +3105,7 @@
     if(!def || !btn || state.chartPoints < CHART_NEED) return;
 
     const img = $('revealImg');
-    const codexBtn = $('openChartsBtn');
+    const codexBtn = ($('openChartsBtn').getBoundingClientRect().width ? $('openChartsBtn') : $('meOpenBtn')) || $('openChartsBtn');
     const overlay = $('chartRevealOverlay');
     btn.disabled = true;
     btn.textContent = '收录中…';
