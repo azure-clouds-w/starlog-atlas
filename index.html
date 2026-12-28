@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122817" />
+  <link rel="stylesheet" href="style.css?v=2026122818" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -126,7 +126,11 @@
       <!-- 本地音乐播放器 -->
       <div id="localMusic" class="local-music">
         <audio id="lmAudio" preload="metadata" hidden></audio>
-        <button id="lmToggle" class="lm-toggle" type="button" title="本地音乐" aria-label="展开本地音乐播放器" aria-expanded="false">🎵</button>
+        <button id="lmToggle" class="lm-toggle" type="button" title="本地音乐" aria-label="展开本地音乐播放器" aria-expanded="false">
+          <svg class="lm-note" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M12 1h2v10.1a3 3 0 1 1-2-2.83V5.4L6 6.6v6.5a3 3 0 1 1-2-2.83V3.2L12 1z"/>
+          </svg>
+        </button>
         <div id="lmPanel" class="lm-panel" hidden>
           <div class="lm-head">
             <button id="lmPlaylistBtn" class="lm-pl-name" type="button" title="切换 / 管理歌单">
@@ -182,6 +186,9 @@
           </form>
         </div>
       </div>
+
+      <!-- 运行中的退出（弹层左上角 = 视觉右上角） -->
+      <button id="abandonBtn" class="corner-exit" type="button" title="退出专注" aria-label="退出专注" hidden>×</button>
 
       <!-- 1. 设置 -->
       <div id="timerSetup">
@@ -243,7 +250,6 @@
         <p class="run-fact" id="runLore">信号已锁定，开始观测。</p>
         <div class="run-btns">
           <button id="pauseBtn" class="pixel-btn" type="button">暂停</button>
-          <button id="abandonBtn" class="pixel-btn danger" type="button">退出</button>
         </div>
       </div>
 
@@ -376,7 +382,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122817"></script>
+  <script src="app.js?v=2026122818"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
