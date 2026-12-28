@@ -6,7 +6,7 @@
  *   2) CHARTS 43 张星图的预览图与完整大图（约 0.5MB）—— 激活后在后台慢慢补齐，
  *      慢网络下也不会把安装卡住；期间浏览到的星图会先按需缓存
  */
-const VERSION = 'starlog-v39';
+const VERSION = 'starlog-v40';
 const CACHE = VERSION;
 
 const SHELL = [
