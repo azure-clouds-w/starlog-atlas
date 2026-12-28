@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122818';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122819';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -3123,9 +3123,9 @@
   const LM_ALLOWED_EXTS = ['mp3', 'wav', 'ogg', 'm4a', 'flac'];
   const LM_MODES = ['list', 'one', 'shuffle'];
   const LM_MODE_META = {
-    list: { icon: '🔁', title: '列表循环' },
-    one: { icon: '🔂', title: '单曲循环' },
-    shuffle: { icon: '🔀', title: '随机播放' }
+    list: { icon: '⇄', title: '列表循环' },
+    one: { icon: '⇄', title: '单曲循环' },
+    shuffle: { icon: '⇄', title: '随机播放' }
   };
 
   const LM_DEFAULT_PLAYLIST_ID = 'pl-default';
@@ -3339,7 +3339,7 @@
 
   function lmDeletePlaylist(id){
     if(localMusicState.playlists.length <= 1){
-      showPlaylistStatus('至少要留一个歌单，不能删最后一个。', 'warn', 2600);
+      showPlaylistStatus('至少要留一个歌单', 'warn', 2400);
       return;
     }
     const pl = localMusicState.playlists.find(p => p.id === id);
@@ -3535,13 +3535,14 @@
     $('lmEmpty').hidden = tracks.length > 0;
 
     const playing = !localAudio.paused && !localAudio.ended && !!localAudio.getAttribute('src');
-    $('lmPlayBtn').textContent = playing ? '⏸' : '▶';
+    $('lmPlayBtn').textContent = playing ? '❚❚' : '▶';
     $('lmPlayBtn').title = playing ? '暂停' : '播放';
     $('lmPlayBtn').setAttribute('aria-label', playing ? '暂停' : '播放');
     const meta = localMusicModeMeta();
     $('lmModeBtn').textContent = meta.icon;
-    $('lmModeBtn').title = meta.title;
-    $('lmModeBtn').setAttribute('aria-label', meta.title);
+    $('lmModeBtn').dataset.mode = localMusicState.mode;
+    $('lmModeBtn').title = `播放模式：${meta.title}`;
+    $('lmModeBtn').setAttribute('aria-label', `播放模式：${meta.title}`);
     $('lmVolume').value = localMusicState.volume;
     updateLocalMusicTime();
   }
@@ -3586,7 +3587,7 @@
     if(!track.hasFile || !track.url){
       localMusicStopAudio();
       renderLocalMusic();
-      showLocalMusicStatus(`「${track.name}」需要重新选择本地文件，请点击「＋ 添加」选择原文件。`, 'warn');
+      showLocalMusicStatus(`「${track.name}」需要重选文件，点「＋」添加原文件。`, 'warn');
       return;
     }
     if(localAudio.dataset.trackId !== track.id || !localAudio.getAttribute('src')){
@@ -3646,7 +3647,7 @@
     if(!track.hasFile || !track.url){
       localMusicStopAudio();
       updateLocalMusicTime();
-      showLocalMusicStatus(`「${track.name}」需要重新选择本地文件，请点击「＋ 添加」选择原文件。`, 'warn');
+      showLocalMusicStatus(`「${track.name}」需要重选文件，点「＋」添加原文件。`, 'warn');
       return false;
     }
     if(localAudio.dataset.trackId !== track.id || !localAudio.getAttribute('src')){
@@ -3939,7 +3940,7 @@
       localMusicStopAudio();
       saveLocalMusicState();
       renderLocalMusic();
-      showLocalMusicStatus(`「${track.name}」需要重新选择本地文件，请点击「＋ 添加」选择原文件。`, 'warn');
+      showLocalMusicStatus(`「${track.name}」需要重选文件，点「＋」添加原文件。`, 'warn');
     }
   });
   $('lmVolume').addEventListener('input', e => {
