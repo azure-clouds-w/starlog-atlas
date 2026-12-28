@@ -1050,10 +1050,13 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 
 /* ============ 观测设置：分节标题里的入口按钮 ============ */
 /* 分节标题里的入口按钮：紧跟 ② 后面 */
-.label-row{ justify-content: flex-start; gap: 9px; }
+.label-row{ justify-content: flex-start; gap: 9px; flex-wrap: nowrap; }
 .settings-btn{
-  padding: 2px 8px; cursor: pointer; line-height: 1.6;
-  font-family: var(--font-pixel); font-size: 10px; letter-spacing: .06em;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 3px 12px; cursor: pointer; line-height: 1.5;
+  flex: 0 0 auto; white-space: nowrap; min-height: 26px;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  font-family: var(--font-pixel); font-size: 10px; letter-spacing: 0;
   color: var(--cyan); background: rgba(125, 211, 252, .07);
   border: 2px solid rgba(125, 211, 252, .32);
   box-shadow: 2px 2px 0 rgba(0, 0, 0, .55);
