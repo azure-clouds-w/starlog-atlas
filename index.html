@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122814" />
+  <link rel="stylesheet" href="style.css?v=2026122815" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -129,10 +129,12 @@
         <button id="lmToggle" class="lm-toggle" type="button" title="本地音乐" aria-label="展开本地音乐播放器" aria-expanded="false">🎵</button>
         <div id="lmPanel" class="lm-panel" hidden>
           <div class="lm-head">
-            <span class="lm-title">🎵 本地音乐</span>
+            <button id="lmPlaylistBtn" class="lm-pl-name" type="button" title="切换 / 管理歌单">
+              <span id="lmPlaylistName">默认歌单</span><i aria-hidden="true">▾</i>
+            </button>
             <div class="lm-head-actions">
-              <button id="lmAddBtn" class="lm-mini-btn" type="button" title="添加音乐">＋ 添加</button>
-              <button id="lmClearBtn" class="lm-mini-btn danger" type="button" title="清空列表">清空</button>
+              <button id="lmAddBtn" class="lm-mini-btn" type="button" title="添加音乐">＋</button>
+              <button id="lmClearBtn" class="lm-mini-btn danger" type="button" title="选择歌曲删除">−</button>
               <button id="lmCollapseBtn" class="lm-mini-btn" type="button" title="折叠为悬浮按钮" aria-label="折叠播放器">▴</button>
             </div>
           </div>
@@ -155,7 +157,28 @@
           </div>
           <ul id="lmList" class="lm-list"></ul>
           <div class="lm-empty" id="lmEmpty">还没有本地音乐，点击「＋ 添加」选择 MP3 / WAV / OGG / M4A / FLAC 文件。</div>
+          <div class="lm-sel-bar" id="lmSelBar" hidden>
+            <span class="lm-sel-count" id="lmSelCount">已选 0 首</span>
+            <button id="lmSelAll" class="lm-mini-btn" type="button">全选</button>
+            <button id="lmSelDelete" class="lm-mini-btn danger" type="button">删除</button>
+            <button id="lmSelCancel" class="lm-mini-btn" type="button">取消</button>
+          </div>
           <div class="lm-status" id="lmStatus" role="status" hidden></div>
+        </div>
+      </div>
+
+      <!-- 歌单管理 -->
+      <div class="overlay" id="lmPlOverlay">
+        <div class="modal lm-pl-modal">
+          <div class="modal-head">
+            <h3>歌单</h3>
+            <button class="close-btn" type="button" data-close="lmPlOverlay" aria-label="关闭">✕</button>
+          </div>
+          <ul class="lm-pl-list" id="lmPlList"></ul>
+          <form class="lm-pl-form" id="lmPlForm" autocomplete="off">
+            <input id="lmPlInput" type="text" maxlength="14" placeholder="新歌单名字" />
+            <button class="send-btn" type="submit" aria-label="新建歌单">＋</button>
+          </form>
         </div>
       </div>
 
@@ -352,7 +375,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122814"></script>
+  <script src="app.js?v=2026122815"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
