@@ -1258,3 +1258,12 @@ html.stage-rot .local-music{ left: 56px; }
 .confirm-actions{ display: flex; gap: 8px; }
 .confirm-actions .pixel-btn{ flex: 1 1 0; padding: 9px 10px; font-size: 12.5px; }
 #dataUsage{ margin: 0 0 4px; }
+
+/* 重置数据 */
+#resetAllBtn{ margin-top: 12px; }
+.confirm-actions .pixel-btn.danger{
+  color: #fff; font-weight: 700;
+  background: linear-gradient(180deg, #ff6b6b, #c0392b);
+  border-color: #5c1010;
+}
+.confirm-actions .pixel-btn.danger:hover{ filter: brightness(1.08); background: linear-gradient(180deg, #ff6b6b, #c0392b); }
