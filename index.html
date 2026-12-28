@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122821" />
+  <link rel="stylesheet" href="style.css?v=2026122822" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -384,7 +384,7 @@
   <!-- 通用确认层（像素风） -->
   <div class="overlay overlay-top" id="confirmOverlay">
     <div class="modal confirm-modal">
-      <div class="modal-head"><h3 id="confirmTitle">确认</h3></div>
+      <div class="modal-head"><h3 id="confirmTitle">确认</h3><button id="confirmClose" class="close-btn" type="button" aria-label="关闭">✕</button></div>
       <p class="confirm-msg" id="confirmMsg"></p>
       <div class="confirm-actions">
         <button id="confirmCancel" class="pixel-btn" type="button">取消</button>
@@ -403,7 +403,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122821"></script>
+  <script src="app.js?v=2026122822"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
