@@ -557,7 +557,7 @@ main{
 
 /* ================= 本地音乐播放器（专注左上角） ================= */
 .local-music{
-  position: absolute; top: 10px; left: 56px; z-index: 8;
+  position: absolute; top: 10px; left: 10px; z-index: 8;
   text-align: left;
 }
 .lm-toggle{
@@ -583,7 +583,9 @@ main{
 .lm-head, .lm-now-name, .lm-controls, .lm-progress-row, .lm-volume-row, .lm-status{ flex: none; }
 .lm-head{ display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
 .lm-title{ font-size: 12px; color: var(--cyan); letter-spacing: .06em; white-space: nowrap; }
-.lm-head-actions{ display: flex; align-items: center; gap: 4px; }
+.lm-head-actions{ display: flex; align-items: center; gap: 6px; }
+.lm-head-actions .lm-mini-btn{ width: 30px; height: 30px; padding: 0; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+#lmCollapseBtn{ color: var(--cyan); border-color: rgba(125, 211, 252, .6); box-shadow: 0 0 10px rgba(56, 189, 248, .25); }
 .lm-mini-btn{
   padding: 4px 6px; cursor: pointer; font-size: 10px; color: #cfe4ff;
   background: #0b1028; border: 2px solid #1d2a52; white-space: nowrap;
@@ -607,7 +609,13 @@ main{
   width: 42px; height: 36px; font-size: 16px; color: var(--cyan);
   border-color: rgba(125, 211, 252, .55); box-shadow: 0 0 12px rgba(56, 189, 248, .25);
 }
-.lm-mode-btn{ color: var(--gold); border-color: rgba(252, 211, 77, .35); }
+.lm-mode-btn{ position: relative; color: #cfe4ff; font-size: 16px; }
+.lm-mode-btn::after{
+  content: ''; position: absolute; right: 2px; bottom: 1px;
+  font-size: 9px; line-height: 1; color: var(--cyan);
+}
+.lm-mode-btn[data-mode="one"]::after{ content: '1'; }
+.lm-mode-btn[data-mode="shuffle"]::after{ content: '?'; }
 .lm-progress-row, .lm-volume-row{ display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .lm-time{
   min-width: 34px; text-align: center; font-family: var(--font-pixel);
@@ -1220,7 +1228,7 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 
 /* 专注运行中的退出按钮：弹层左上角（视觉右上角），小方块 × */
 .corner-exit{
-  position: absolute; top: 10px; left: 10px; z-index: 9;
+  position: absolute; top: 10px; right: 10px; z-index: 9;
   width: 36px; height: 36px; padding: 0; cursor: pointer;
   font-size: 20px; line-height: 1; font-weight: 700;
   color: #ffb3b3; background: rgba(255, 107, 107, .1);
@@ -1231,3 +1239,7 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 .corner-exit:hover{ background: rgba(255, 107, 107, .22); border-color: var(--red); }
 .corner-exit:active{ transform: translate(1px, 1px); }
 #timerRun .run-btns{ margin-top: 4px; }
+
+/* 横版竖握（整页旋转 90°）时，画面右上角对应 CSS 左上角：两者换位 */
+html.stage-rot .corner-exit{ right: auto; left: 10px; }
+html.stage-rot .local-music{ left: 56px; }
