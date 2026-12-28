@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122827" />
+  <link rel="stylesheet" href="style.css?v=2026122828" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -371,7 +371,7 @@
   <div class="overlay overlay-top" id="meOverlay">
     <div class="modal me-modal">
       <div class="modal-head">
-        <h3>👤 我的</h3>
+        <h3>我的</h3>
         <button class="close-btn" type="button" data-close="meOverlay" aria-label="关闭">✕</button>
       </div>
 
@@ -392,9 +392,22 @@
           <span class="me-icon">⬇</span><span class="me-name">下载 JSON</span>
           <span class="me-arrow">›</span>
         </button>
+        <button id="openData" class="me-row" type="button">
+          <span class="me-icon">💾</span><span class="me-name">数据</span>
+          <span class="me-arrow">›</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 我的 · 数据 ============ -->
+  <div class="overlay overlay-top" id="dataOverlay">
+    <div class="modal data-modal">
+      <div class="modal-head">
+        <h3>💾 数据</h3>
+        <button class="close-btn" type="button" data-close="dataOverlay" aria-label="关闭">✕</button>
       </div>
 
-      <div class="section-label"><span>数据</span></div>
       <div class="data-row">
         <button id="exportPkgBtn" class="pixel-btn" type="button">导出备份</button>
         <button id="importPkgBtn" class="pixel-btn" type="button">导入备份</button>
@@ -428,7 +441,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122827"></script>
+  <script src="app.js?v=2026122828"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
