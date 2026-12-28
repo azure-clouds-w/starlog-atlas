@@ -498,7 +498,6 @@ main{
 #timerRun{ text-align: center; position: relative; }
 .timer-modal .modal-head{ padding-left: 44px; }
 /* 竖握旋转时音乐按钮右移到 56px 避开退出键，标题要让出它的位置，否则首字被盖住 */
-html.stage-rot .timer-modal .modal-head{ padding-left: 96px; }
 .run-round{ min-height: 14px; margin-bottom: 4px; font-size: 11px; color: var(--cyan); letter-spacing: .08em; }
 #timerRun.low .planet-stage{ display: none; }
 #timerRun.low .run-time{ margin-top: 26px; }
@@ -1250,7 +1249,10 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 
 /* 横版竖握（整页旋转 90°）时，画面右上角对应 CSS 左上角：两者换位 */
 html.stage-rot .corner-exit{ right: auto; left: 10px; }
-html.stage-rot .local-music{ left: 56px; }
+/* 旋转态：× 独占画面右上角，音乐键挪到对角（CSS 右上 = 画面左上），不再和 × 挤一处 */
+html.stage-rot .local-music{ left: auto; right: 12px; top: 12px; }
+/* 结算界面只留结果，不放音乐键 */
+#timerModal.is-result .local-music{ display: none; }
 
 /* 数据备份 */
 .data-row{ display: flex; gap: 8px; margin: 4px 0 6px; }
