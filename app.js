@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122814';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122815';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -3127,12 +3127,26 @@
     shuffle: { icon: '🔀', title: '随机播放' }
   };
 
+  const LM_DEFAULT_PLAYLIST_ID = 'pl-default';
+  const MAX_LM_PLAYLISTS = 30;
+  const MAX_LM_TRACKS = 200;
+
   function freshLocalMusicState(){
+    const pl = { id: LM_DEFAULT_PLAYLIST_ID, name: '默认歌单', tracks: [], createdAtIso: new Date().toISOString() };
+    return { playlists: [pl], currentPlaylistId: pl.id, tracks: pl.tracks, currentIndex: -1, volume: 0.7, mode: 'list' };
+  }
+
+  function normalizeLmTrack(t, seen){
+    let id = (typeof t.id === 'string' && t.id) ? t.id : uid();
+    while(seen.has(id)) id = uid();
+    seen.add(id);
     return {
-      tracks: [],
-      currentIndex: -1,
-      volume: 0.7,
-      mode: 'list'
+      id,
+      name: String(t.name || '').trim() || '未命名',
+      fileName: typeof t.fileName === 'string' ? t.fileName : '',
+      size: Number(t.size) > 0 ? Math.floor(Number(t.size)) : 0,
+      url: null,
+      hasFile: false
     };
   }
 
@@ -3144,26 +3158,36 @@
       const s = JSON.parse(raw);
       if(!s || typeof s !== 'object') return base;
       const seen = new Set();
-      const tracks = (Array.isArray(s.tracks) ? s.tracks : [])
-        .filter(t => t && typeof t === 'object' && typeof t.name === 'string')
-        .map(t => {
-          let id = (typeof t.id === 'string' && t.id) ? t.id : uid();
-          while(seen.has(id)) id = uid();
-          seen.add(id);
-          return {
-            id,
-            name: String(t.name).trim() || '未命名',
-            fileName: typeof t.fileName === 'string' ? t.fileName : '',
-            size: Number(t.size) > 0 ? Math.floor(Number(t.size)) : 0,
-            url: null,
-            hasFile: false
-          };
-        })
-        .slice(0, 200);
-      base.tracks = tracks;
+      let playlists = [];
+      if(Array.isArray(s.playlists) && s.playlists.length){
+        playlists = s.playlists
+          .filter(p => p && typeof p === 'object')
+          .map((p, i) => ({
+            id: (typeof p.id === 'string' && p.id) ? p.id : ('pl' + i + uid()),
+            name: String(p.name || '').trim() || `歌单 ${i + 1}`,
+            createdAtIso: typeof p.createdAtIso === 'string' ? p.createdAtIso : null,
+            tracks: (Array.isArray(p.tracks) ? p.tracks : [])
+              .filter(t => t && typeof t === 'object' && typeof t.name === 'string')
+              .map(t => normalizeLmTrack(t, seen))
+              .slice(0, MAX_LM_TRACKS)
+          }))
+          .slice(0, MAX_LM_PLAYLISTS);
+      }else{
+        // 旧版本：一个扁平 tracks 列表 → 迁移成「默认歌单」
+        const legacy = (Array.isArray(s.tracks) ? s.tracks : [])
+          .filter(t => t && typeof t === 'object' && typeof t.name === 'string')
+          .map(t => normalizeLmTrack(t, seen))
+          .slice(0, MAX_LM_TRACKS);
+        playlists = [{ id: LM_DEFAULT_PLAYLIST_ID, name: '默认歌单', tracks: legacy, createdAtIso: null }];
+      }
+      if(!playlists.length) playlists = base.playlists;
+      base.playlists = playlists;
+      const pid = playlists.some(p => p.id === s.currentPlaylistId) ? s.currentPlaylistId : playlists[0].id;
+      base.currentPlaylistId = pid;
+      base.tracks = playlists.find(p => p.id === pid).tracks;
       const idx = Number(s.currentIndex);
-      base.currentIndex = tracks.length
-        ? (Number.isInteger(idx) ? clamp(idx, 0, tracks.length - 1) : 0)
+      base.currentIndex = base.tracks.length
+        ? (Number.isInteger(idx) ? clamp(idx, 0, base.tracks.length - 1) : 0)
         : -1;
       const vol = Number(s.volume);
       base.volume = isFinite(vol) ? clamp(vol, 0, 1) : 0.7;
@@ -3182,13 +3206,17 @@
 
   function saveLocalMusicState(){
     try{
+      const pack = pl => ({
+        id: pl.id,
+        name: pl.name,
+        createdAtIso: pl.createdAtIso || null,
+        tracks: pl.tracks.map(t => ({ id: t.id, name: t.name, fileName: t.fileName, size: t.size }))
+      });
       localStorage.setItem(LM_STORAGE_KEY, JSON.stringify({
-        tracks: localMusicState.tracks.map(t => ({
-          id: t.id,
-          name: t.name,
-          fileName: t.fileName,
-          size: t.size
-        })),
+        playlists: localMusicState.playlists.map(pack),
+        currentPlaylistId: localMusicState.currentPlaylistId,
+        // 兼容旧版本的读取路径
+        tracks: localMusicState.tracks.map(t => ({ id: t.id, name: t.name, fileName: t.fileName, size: t.size })),
         currentIndex: localMusicState.currentIndex,
         volume: localMusicState.volume,
         mode: localMusicState.mode
@@ -3245,9 +3273,173 @@
     localMusicApplyVolume();
   }
 
+  /* ---------- 歌单 ---------- */
+  let lmSelectionMode = false;
+  const lmSelected = new Set();
+
+  function lmCurrentPlaylist(){
+    return localMusicState.playlists.find(p => p.id === localMusicState.currentPlaylistId)
+      || localMusicState.playlists[0];
+  }
+
+  function lmSetPlaylist(id){
+    const pl = localMusicState.playlists.find(p => p.id === id);
+    const cur = lmCurrentPlaylist();
+    if(!pl || (cur && pl.id === cur.id)) return;
+    localMusicStopAudio();
+    localMusicState.currentPlaylistId = pl.id;
+    localMusicState.tracks = pl.tracks;          // tracks 始终指向当前歌单的数组
+    localMusicState.currentIndex = pl.tracks.length ? 0 : -1;
+    lmSelectionMode = false;
+    lmSelected.clear();
+    saveLocalMusicState();
+    renderLocalMusic();
+    renderPlaylistModal();
+    showLocalMusicStatus(`已切到歌单「${pl.name}」`, '', 1600);
+  }
+
+  function lmCreatePlaylist(name){
+    const nm = String(name || '').trim().slice(0, 14);
+    if(!nm){ showLocalMusicStatus('先给歌单起个名字。', 'warn', 2200); return null; }
+    if(localMusicState.playlists.length >= MAX_LM_PLAYLISTS){
+      showLocalMusicStatus(`最多 ${MAX_LM_PLAYLISTS} 个歌单。`, 'warn', 2200);
+      return null;
+    }
+    if(localMusicState.playlists.some(p => p.name === nm)){
+      showLocalMusicStatus(`已经有叫「${nm}」的歌单了。`, 'warn', 2200);
+      return null;
+    }
+    const pl = { id: uid(), name: nm, tracks: [], createdAtIso: new Date().toISOString() };
+    localMusicState.playlists.push(pl);
+    saveLocalMusicState();
+    lmSetPlaylist(pl.id);
+    renderPlaylistModal();
+    showLocalMusicStatus(`已新建歌单「${nm}」，点 ＋ 添加音乐。`, 'ok', 2600);
+    return pl;
+  }
+
+  function lmDeletePlaylist(id){
+    if(localMusicState.playlists.length <= 1){
+      showLocalMusicStatus('至少要留一个歌单，不能删最后一个。', 'warn', 2400);
+      return;
+    }
+    const pl = localMusicState.playlists.find(p => p.id === id);
+    if(!pl) return;
+    const wasCurrent = pl.id === localMusicState.currentPlaylistId;
+    pl.tracks.forEach(t => { if(t.url){ try{ URL.revokeObjectURL(t.url); }catch(e){ /* 忽略 */ } } });
+    localMusicState.playlists = localMusicState.playlists.filter(p => p.id !== id);
+    if(wasCurrent){
+      localMusicStopAudio();
+      const next = localMusicState.playlists[0];
+      localMusicState.currentPlaylistId = next.id;
+      localMusicState.tracks = next.tracks;
+      localMusicState.currentIndex = next.tracks.length ? 0 : -1;
+      lmSelectionMode = false;
+      lmSelected.clear();
+    }
+    saveLocalMusicState();
+    renderLocalMusic();
+    renderPlaylistModal();
+    showLocalMusicStatus(`已删除歌单「${pl.name}」`, 'ok', 2400);
+  }
+
+  function renderPlaylistModal(){
+    const ul = $('lmPlList');
+    if(!ul) return;
+    ul.innerHTML = '';
+    localMusicState.playlists.forEach(pl => {
+      const li = document.createElement('li');
+      li.className = 'lm-pl-row' + (pl.id === localMusicState.currentPlaylistId ? ' active' : '');
+      li.dataset.id = pl.id;
+
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'lm-pl-pick';
+      const nm = document.createElement('span');
+      nm.className = 'lm-pl-nm';
+      nm.textContent = pl.name;
+      const ct = document.createElement('em');
+      ct.textContent = `${pl.tracks.length} 首`;
+      pick.append(nm, ct);
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'lm-pl-del';
+      del.textContent = '×';
+      del.title = '删除歌单';
+      del.setAttribute('aria-label', `删除歌单 ${pl.name}`);
+
+      li.append(pick, del);
+      ul.appendChild(li);
+    });
+  }
+
+  /* ---------- 选择删除 ---------- */
+  function lmSetSelection(on){
+    if(on && !localMusicState.tracks.length){
+      showLocalMusicStatus('这个歌单还没有歌，先点 ＋ 添加。', 'warn', 2400);
+      return;
+    }
+    lmSelectionMode = !!on;
+    lmSelected.clear();
+    renderLocalMusic();
+  }
+
+  function lmToggleSelected(id){
+    if(lmSelected.has(id)) lmSelected.delete(id); else lmSelected.add(id);
+    renderLocalMusic();
+  }
+
+  function lmToggleSelectAll(){
+    if(lmSelected.size >= localMusicState.tracks.length) lmSelected.clear();
+    else localMusicState.tracks.forEach(t => lmSelected.add(t.id));
+    renderLocalMusic();
+  }
+
+  function lmDeleteTracks(ids){
+    const set = new Set(ids);
+    if(!set.size) return;
+    const tracks = localMusicState.tracks;
+    const cur = tracks[localMusicState.currentIndex];
+    const removingCurrent = !!(cur && set.has(cur.id));
+    if(removingCurrent) localMusicStopAudio();
+    tracks.forEach(t => {
+      if(set.has(t.id) && t.url){ try{ URL.revokeObjectURL(t.url); }catch(e){ /* 忽略 */ } }
+    });
+    const left = tracks.filter(t => !set.has(t.id));
+    tracks.length = 0;
+    left.forEach(t => tracks.push(t));
+    if(localMusicState.currentIndex >= tracks.length || removingCurrent){
+      localMusicState.currentIndex = tracks.length ? 0 : -1;
+    }
+    lmSelectionMode = false;
+    lmSelected.clear();
+    saveLocalMusicState();
+    renderLocalMusic();
+    renderPlaylistModal();
+    showLocalMusicStatus(`已删除 ${set.size} 首`, 'ok', 2200);
+  }
+
+  function lmDeleteSelected(){
+    if(!lmSelected.size){
+      showLocalMusicStatus('先点歌名勾选要删的歌。', 'warn', 2200);
+      return;
+    }
+    lmDeleteTracks([...lmSelected]);
+  }
+
   function renderLocalMusic(){
     const tracks = localMusicState.tracks;
     const current = localMusicCurrentTrack();
+    const pl = lmCurrentPlaylist();
+    $('lmPlaylistName').textContent = pl ? pl.name : '默认歌单';
+    $('lmClearBtn').classList.toggle('on', lmSelectionMode);
+    $('lmClearBtn').title = lmSelectionMode ? '退出选择' : '选择歌曲删除';
+    $('lmSelBar').hidden = !lmSelectionMode;
+    if(lmSelectionMode){
+      $('lmSelCount').textContent = `已选 ${lmSelected.size} / ${tracks.length} 首`;
+      $('lmSelAll').textContent = lmSelected.size >= tracks.length && tracks.length ? '取消全选' : '全选';
+    }
     $('lmNowName').textContent = current ? current.name : '暂无歌曲';
     $('lmNowName').title = current ? (current.fileName || current.name) : '';
     $('lmToggle').title = current ? `本地音乐：${current.name}` : '本地音乐';
@@ -3267,7 +3459,16 @@
       nm.className = 'lm-item-name';
       nm.textContent = track.name;
       nm.title = track.fileName || track.name;
-      btn.append(no, nm);
+      if(lmSelectionMode){
+        btn.classList.add('selecting');
+        if(lmSelected.has(track.id)) btn.classList.add('sel');
+        const box = document.createElement('span');
+        box.className = 'lm-item-box';
+        box.textContent = lmSelected.has(track.id) ? '✓' : '';
+        btn.append(box, no, nm);
+      }else{
+        btn.append(no, nm);
+      }
       if(!track.hasFile){
         const tag = document.createElement('span');
         tag.className = 'lm-item-tag';
@@ -3302,6 +3503,7 @@
     toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     if(expanded){
       renderLocalMusic();
+      renderPlaylistModal();
       if(localMusicState.tracks.length && localMusicState.tracks.every(t => !t.hasFile)){
         showLocalMusicStatus('刷新后列表已保留，请重新选择本地音频文件后再播放。', 'warn');
       }
@@ -3590,7 +3792,29 @@
     addLocalMusicFiles(e.target.files);
     e.target.value = '';
   });
-  $('lmClearBtn').addEventListener('click', clearLocalMusicList);
+  $('lmClearBtn').addEventListener('click', () => {
+    lmSetSelection(!lmSelectionMode);
+    beep(lmSelectionMode ? 620 : 420, .05, 'square', .035);
+  });
+  $('lmSelAll').addEventListener('click', lmToggleSelectAll);
+  $('lmSelDelete').addEventListener('click', lmDeleteSelected);
+  $('lmSelCancel').addEventListener('click', () => lmSetSelection(false));
+  $('lmPlaylistBtn').addEventListener('click', () => {
+    renderPlaylistModal();
+    openOverlay('lmPlOverlay');
+  });
+  $('lmPlList').addEventListener('click', e => {
+    const row = e.target.closest('.lm-pl-row');
+    if(!row) return;
+    if(e.target.closest('.lm-pl-del')){ lmDeletePlaylist(row.dataset.id); return; }
+    lmSetPlaylist(row.dataset.id);
+  });
+  $('lmPlForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = $('lmPlInput');
+    if(lmCreatePlaylist(input.value)) input.value = '';
+    input.blur();
+  });
   $('lmPlayBtn').addEventListener('click', toggleLocalMusic);
   $('lmPrevBtn').addEventListener('click', () => playAdjacentLocalTrack(-1));
   $('lmNextBtn').addEventListener('click', () => playAdjacentLocalTrack(1));
@@ -3609,6 +3833,7 @@
     const idx = Number(btn.dataset.index);
     if(!Number.isInteger(idx) || !localMusicState.tracks[idx]) return;
     const track = localMusicState.tracks[idx];
+    if(lmSelectionMode){ lmToggleSelected(track.id); return; }
     if(track.hasFile && track.url){
       selectLocalTrack(idx, { autoplay: true });
     }else{
