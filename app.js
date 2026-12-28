@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122821';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122822';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -4242,6 +4242,7 @@
       const overlay = $('confirmOverlay');
       const okBtn = $('confirmOk');
       const cancelBtn = $('confirmCancel');
+      const closeBtn = $('confirmClose');
       $('confirmTitle').textContent = title || '确认';
       $('confirmMsg').textContent = message || '';
       okBtn.textContent = okText || '确认';
@@ -4252,6 +4253,7 @@
         overlay.classList.remove('open');
         okBtn.removeEventListener('click', onOk);
         cancelBtn.removeEventListener('click', onCancel);
+        closeBtn.removeEventListener('click', onCancel);
         overlay.removeEventListener('click', onBackdrop);
         document.removeEventListener('keydown', onKey);
         resolve(val);
@@ -4265,6 +4267,7 @@
       }
       okBtn.addEventListener('click', onOk);
       cancelBtn.addEventListener('click', onCancel);
+      closeBtn.addEventListener('click', onCancel);
       overlay.addEventListener('click', onBackdrop);
       document.addEventListener('keydown', onKey);
       overlay.classList.add('open');
