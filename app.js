@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122815';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122816';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -3275,6 +3275,7 @@
 
   /* ---------- 歌单 ---------- */
   let lmSelectionMode = false;
+  let lmRenamingId = null;
   const lmSelected = new Set();
 
   function lmCurrentPlaylist(){
@@ -3343,6 +3344,23 @@
     showLocalMusicStatus(`已删除歌单「${pl.name}」`, 'ok', 2400);
   }
 
+  function lmRenamePlaylist(id, raw){
+    const pl = localMusicState.playlists.find(p => p.id === id);
+    if(!pl) return false;
+    const nm = String(raw || '').trim().slice(0, 14);
+    if(!nm){ showLocalMusicStatus('歌单名不能为空。', 'warn', 2200); return false; }
+    if(localMusicState.playlists.some(p => p.id !== id && p.name === nm)){
+      showLocalMusicStatus(`已经有叫「${nm}」的歌单了。`, 'warn', 2400);
+      return false;
+    }
+    if(nm === pl.name) return true;
+    pl.name = nm;
+    saveLocalMusicState();
+    renderLocalMusic();
+    showLocalMusicStatus(`歌单已改名为「${nm}」`, 'ok', 2200);
+    return true;
+  }
+
   function renderPlaylistModal(){
     const ul = $('lmPlList');
     if(!ul) return;
@@ -3352,15 +3370,26 @@
       li.className = 'lm-pl-row' + (pl.id === localMusicState.currentPlaylistId ? ' active' : '');
       li.dataset.id = pl.id;
 
-      const pick = document.createElement('button');
-      pick.type = 'button';
-      pick.className = 'lm-pl-pick';
-      const nm = document.createElement('span');
-      nm.className = 'lm-pl-nm';
-      nm.textContent = pl.name;
-      const ct = document.createElement('em');
-      ct.textContent = `${pl.tracks.length} 首`;
-      pick.append(nm, ct);
+      let pick;
+      if(pl.id === lmRenamingId){
+        pick = document.createElement('input');
+        pick.type = 'text';
+        pick.className = 'lm-pl-input';
+        pick.value = pl.name;
+        pick.maxLength = 14;
+        pick.setAttribute('aria-label', '修改歌单名');
+      }else{
+        pick = document.createElement('button');
+        pick.type = 'button';
+        pick.className = 'lm-pl-pick';
+        pick.title = '点击切换 · 长按改名';
+        const nm = document.createElement('span');
+        nm.className = 'lm-pl-nm';
+        nm.textContent = pl.name;
+        const ct = document.createElement('em');
+        ct.textContent = `${pl.tracks.length} 首`;
+        pick.append(nm, ct);
+      }
 
       const del = document.createElement('button');
       del.type = 'button';
@@ -3372,6 +3401,13 @@
       li.append(pick, del);
       ul.appendChild(li);
     });
+    if(lmRenamingId){
+      const input = ul.querySelector('.lm-pl-input');
+      if(input){
+        input.focus();
+        try{ input.setSelectionRange(input.value.length, input.value.length); }catch(e){ /* 忽略 */ }
+      }
+    }
   }
 
   /* ---------- 选择删除 ---------- */
@@ -3800,14 +3836,57 @@
   $('lmSelDelete').addEventListener('click', lmDeleteSelected);
   $('lmSelCancel').addEventListener('click', () => lmSetSelection(false));
   $('lmPlaylistBtn').addEventListener('click', () => {
+    lmRenamingId = null;
     renderPlaylistModal();
     openOverlay('lmPlOverlay');
+  });
+  let lmRenameTimer = 0;
+  $('lmPlList').addEventListener('pointerdown', e => {
+    const pick = e.target.closest('.lm-pl-pick');
+    if(!pick) return;
+    const row = e.target.closest('.lm-pl-row');
+    if(!row) return;
+    if(lmRenameTimer) clearTimeout(lmRenameTimer);
+    lmRenameTimer = setTimeout(() => {
+      lmRenameTimer = 0;
+      lmRenamingId = row.dataset.id;
+      renderPlaylistModal();
+      beep(640, .05, 'square', .04);
+    }, 500);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => {
+    $('lmPlList').addEventListener(ev, () => {
+      if(lmRenameTimer){ clearTimeout(lmRenameTimer); lmRenameTimer = 0; }
+    });
   });
   $('lmPlList').addEventListener('click', e => {
     const row = e.target.closest('.lm-pl-row');
     if(!row) return;
+    if(lmRenamingId) return;                       // 正在改名，不切换歌单
     if(e.target.closest('.lm-pl-del')){ lmDeletePlaylist(row.dataset.id); return; }
     lmSetPlaylist(row.dataset.id);
+  });
+  $('lmPlList').addEventListener('keydown', e => {
+    const input = e.target.closest('.lm-pl-input');
+    if(!input) return;
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      input.blur();
+    }else if(e.key === 'Escape'){
+      e.preventDefault();
+      lmRenamingId = null;
+      renderPlaylistModal();
+    }
+  });
+  $('lmPlList').addEventListener('focusout', e => {
+    const input = e.target.closest('.lm-pl-input');
+    if(!input || !input.isConnected) return;
+    const row = input.closest('.lm-pl-row');
+    const id = row ? row.dataset.id : null;
+    const val = input.value;
+    lmRenamingId = null;
+    if(id) lmRenamePlaylist(id, val);
+    renderPlaylistModal();
   });
   $('lmPlForm').addEventListener('submit', e => {
     e.preventDefault();
