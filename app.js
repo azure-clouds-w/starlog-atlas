@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122831';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122832';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
