@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122834';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122835';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -609,9 +609,20 @@
     check.className = 'check';
     check.setAttribute('aria-label', task.done ? '取消完成' : '标记完成');
 
-    const txt = document.createElement('span');
-    txt.className = 'txt';
-    txt.textContent = task.text;
+    let txt;
+    if(taskRenamingId === task.id && !taskEditMode){
+      li.classList.add('renaming');
+      txt = document.createElement('input');
+      txt.type = 'text';
+      txt.className = 'tb-input';
+      txt.value = task.text;
+      txt.setAttribute('aria-label', '修改任务名');
+      txt.maxLength = 80;
+    }else{
+      txt = document.createElement('span');
+      txt.className = 'txt';
+      txt.textContent = task.text;
+    }
 
     const focus = document.createElement('button');
     focus.type = 'button';
@@ -860,6 +871,10 @@
   let taskEditMode = false;  // 任务排序/删除模式
   let pressTimer = 0;        // 长按计时器
   let longPressDone = null;  // {id, done} 长按已处理，用于忽略随后那一次重复 click
+  let taskRenamingId = null; // 正在行内改名的任务 id
+  let renameCancelled = false; // Esc 取消：随后那次 focusout 不许再保存
+  let taskRenameTimer = 0;   // 长按改名计时器
+  let renamePressFired = null; // 长按改名已触发，用于忽略随后那一次 click
 
   function bindList(ul){
     const taskFromEvent = e => {
@@ -922,12 +937,36 @@
         }, 260);
         return;
       }
-      // 长按不再切换完成状态：完成只认点击（点了直接勾选/取消），长按留给排序模式拖拽
+      // 正常模式：长按文字 500ms 开始行内改名（点击仍是主行动，不受影响）
+      if(!e.target.closest('.txt')) return;
+      if(taskRenameTimer) clearTimeout(taskRenameTimer);
+      const startX = e.clientX, startY = e.clientY;
+      const moveGuard = ev => {
+        if(Math.abs(ev.clientX - startX) > 10 || Math.abs(ev.clientY - startY) > 10) cancelRenamePress();
+      };
+      document.addEventListener('pointermove', moveGuard);
+      const offGuard = () => document.removeEventListener('pointermove', moveGuard);
+      taskRenameTimer = setTimeout(() => {
+        taskRenameTimer = 0;
+        offGuard();
+        taskRenamingId = hit.task.id;
+        renameCancelled = false;
+        renamePressFired = hit.task.id;
+        render();
+        const input = document.querySelector('#taskList .tb-input');
+        if(input){ input.focus(); input.select(); }
+        beep(640, .05, 'square', .04);
+      }, 500);
+      function cancelRenamePress(){
+        if(taskRenameTimer){ clearTimeout(taskRenameTimer); taskRenameTimer = 0; }
+        offGuard();
+      }
     });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => {
       ul.addEventListener(ev, () => {
         if(pressTimer){ clearTimeout(pressTimer); pressTimer = 0; }
         if(dragTimer){ clearTimeout(dragTimer); dragTimer = 0; }
+        if(taskRenameTimer){ clearTimeout(taskRenameTimer); taskRenameTimer = 0; }
       });
     });
 
@@ -952,6 +991,9 @@
       if(taskEditMode){
         return;   // 排序模式下点行本身不勾选、不进专注
       }
+      if(e.target.closest('.tb-input')) return;
+      if(taskRenamingId === task.id) return;              // 正在改名，点行不勾选、不进计时
+      if(renamePressFired === task.id){ renamePressFired = null; return; }  // 长按改名后补发的 click
       if(e.target.closest('.focus')){ openTimer(task, kind); return; }
       if(longPressDone && longPressDone.id === task.id && !!task.done === longPressDone.done){
         longPressDone = null; return;   // 长按后浏览器补发的 click，忽略
@@ -978,6 +1020,44 @@
       openTimer(task, kind, { autoStart: true });   // 设置过的任务：点一下直接开跑，沿用上次设置
     });
   }
+  /* ---------- 任务行内改名（长按文字 500ms，口径同本地歌单改名） ---------- */
+  function renameTask(taskId, raw){
+    const task = [...state.dailyTasks, ...state.tasks].find(t => t.id === taskId);
+    if(!task) return false;
+    const nm = String(raw || '').trim().slice(0, 80);
+    if(!nm){ toast('任务名不能为空'); return false; }
+    if(nm === task.text) return true;
+    task.text = nm;
+    saveState();
+    render();
+    toast(`已改名为「${nm}」`);
+    return true;
+  }
+
+  $('taskList').addEventListener('keydown', e => {
+    const input = e.target.closest('.tb-input');
+    if(!input) return;
+    if(e.key === 'Enter'){ e.preventDefault(); input.blur(); }
+    else if(e.key === 'Escape'){
+      e.preventDefault();
+      renameCancelled = true;   // 先打标记：render 拆掉输入框时会补发 focusout
+      taskRenamingId = null;
+      render();
+    }
+  });
+
+  $('taskList').addEventListener('focusout', e => {
+    const input = e.target.closest('.tb-input');
+    if(!input) return;
+    if(renameCancelled){ renameCancelled = false; return; }   // Esc 取消：不保存
+    if(!input.isConnected) return;
+    const li = input.closest('.task');
+    const id = li ? li.dataset.id : null;
+    const val = input.value;
+    taskRenamingId = null;
+    if(!id || !renameTask(id, val)) render();
+  });
+
   bindList($('taskList'));
 
   $('addForm').addEventListener('submit', e => {
