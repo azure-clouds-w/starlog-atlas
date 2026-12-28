@@ -1190,3 +1190,12 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
   background: #080d20; border: 2px solid #1d2a52;
 }
 .lm-pl-form input:focus{ outline: none; border-color: var(--cyan); }
+
+/* 歌单弹层：标题左对齐，右侧留一点空隙；行内改名输入框 */
+.lm-pl-modal .modal-head{ justify-content: flex-start; gap: 10px; padding-left: 4px; }
+.lm-pl-modal .modal-head h3{ text-align: left; margin-right: auto; }
+.lm-pl-input{
+  flex: 1; min-width: 0; padding: 8px 10px; font-size: 12.5px; color: #eaf3ff;
+  background: #0a1026; border: 2px solid var(--cyan);
+}
+.lm-pl-input:focus{ outline: none; box-shadow: 0 0 0 2px rgba(120, 210, 255, .25); }
