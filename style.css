@@ -1247,10 +1247,10 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 .corner-exit:active{ transform: translate(1px, 1px); }
 #timerRun .run-btns{ margin-top: 4px; }
 
-/* 横版竖握（整页旋转 90°）时，画面右上角对应 CSS 左上角：两者换位 */
-html.stage-rot .corner-exit{ right: auto; left: 10px; }
-/* 旋转态：× 独占画面右上角，音乐键挪到对角（CSS 右上 = 画面左上），不再和 × 挤一处 */
-html.stage-rot .local-music{ left: auto; right: 12px; top: 12px; }
+/* 横版竖握（整页旋转 90°）：不再把 × 挪到左边，它在画面自身的右上角 */
+/* 旋转态不再换位：× 留在右上（按画面自身的上/右算），音乐键留在左上；
+   和 1024×576 横握时看到的位置一致，只是整块被转了 90°。 */
+html.stage-rot .timer-modal .modal-head{ padding-left: 96px; }  /* 给左上角的音乐键让位，标题不被盖 */
 /* 结算界面只留结果，不放音乐键 */
 #timerModal.is-result .local-music{ display: none; }
 
