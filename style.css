@@ -1248,3 +1248,10 @@ html.stage-rot .local-music{ left: 56px; }
 .data-row{ display: flex; gap: 8px; margin: 4px 0 6px; }
 .data-row .pixel-btn{ flex: 1 1 0; padding: 9px 10px; font-size: 12.5px; }
 .data-row .pixel-btn[disabled]{ opacity: .55; cursor: default; }
+
+/* 通用确认层 */
+.confirm-modal{ width: min(360px, 100%); }
+.confirm-msg{ margin: 2px 0 14px; font-size: 12.5px; line-height: 1.65; color: #cfe4ff; white-space: pre-line; }
+.confirm-actions{ display: flex; gap: 8px; }
+.confirm-actions .pixel-btn{ flex: 1 1 0; padding: 9px 10px; font-size: 12.5px; }
+#dataUsage{ margin: 0 0 4px; }
