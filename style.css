@@ -1243,3 +1243,8 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 /* 横版竖握（整页旋转 90°）时，画面右上角对应 CSS 左上角：两者换位 */
 html.stage-rot .corner-exit{ right: auto; left: 10px; }
 html.stage-rot .local-music{ left: 56px; }
+
+/* 数据备份 */
+.data-row{ display: flex; gap: 8px; margin: 4px 0 6px; }
+.data-row .pixel-btn{ flex: 1 1 0; padding: 9px 10px; font-size: 12.5px; }
+.data-row .pixel-btn[disabled]{ opacity: .55; cursor: default; }
