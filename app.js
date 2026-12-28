@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122820';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122821';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -1943,6 +1943,7 @@
       syncDurationUI();
       syncRepeatRows();
       openOverlay('settingsOverlay');
+      updateDataUsage();
     });
 
     document.querySelectorAll('input[name="repeatMode"]').forEach(r => {
@@ -4236,6 +4237,60 @@
     return `starlog-backup-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}.starlog`;
   }
 
+  function askConfirm(title, message, okText){
+    return new Promise(resolve => {
+      const overlay = $('confirmOverlay');
+      const okBtn = $('confirmOk');
+      const cancelBtn = $('confirmCancel');
+      $('confirmTitle').textContent = title || '确认';
+      $('confirmMsg').textContent = message || '';
+      okBtn.textContent = okText || '确认';
+      let done = false;
+      function finish(val){
+        if(done) return;
+        done = true;
+        overlay.classList.remove('open');
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        overlay.removeEventListener('click', onBackdrop);
+        document.removeEventListener('keydown', onKey);
+        resolve(val);
+      }
+      function onOk(){ finish(true); }
+      function onCancel(){ finish(false); }
+      function onBackdrop(e){ if(e.target === overlay) finish(false); }
+      function onKey(e){
+        if(e.key === 'Escape'){ e.preventDefault(); finish(false); }
+        else if(e.key === 'Enter'){ e.preventDefault(); finish(true); }
+      }
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      overlay.addEventListener('click', onBackdrop);
+      document.addEventListener('keydown', onKey);
+      overlay.classList.add('open');
+      setTimeout(() => { try{ cancelBtn.focus(); }catch(e){ /* 忽略 */ } }, 30);
+    });
+  }
+
+  function fmtBytes(bytes){
+    const b = Math.max(0, Number(bytes) || 0);
+    if(b < 1024) return `${b} B`;
+    if(b < 1048576) return `${(b / 1024).toFixed(0)} KB`;
+    return `${(b / 1048576).toFixed(1)} MB`;
+  }
+
+  async function updateDataUsage(){
+    const el = $('dataUsage');
+    if(!el) return;
+    try{
+      const files = await mediaAll();
+      const bytes = files.reduce((n, f) => n + (f && f.blob && f.blob.size || 0), 0);
+      el.textContent = `本机已用 ${fmtBytes(bytes)} / 共 ${files.length} 首`;
+    }catch(e){
+      el.textContent = '本机已用 — / 共 — 首';
+    }
+  }
+
   function setDataHint(text){
     const el = $('dataHint');
     if(el) el.textContent = text || '备份含任务、专注记录与本地音乐文件；导入会覆盖本机数据。';
@@ -4289,6 +4344,7 @@
       downloadBlob(zip, pkgFilename());
       const mb = (zip.size / 1048576).toFixed(1);
       setDataHint(`已导出 ${files.length} 首音频，共 ${mb} MB。`);
+      updateDataUsage();
       toast('备份已导出');
     }catch(err){
       console.warn('export failed', err);
@@ -4317,7 +4373,11 @@
       toast('备份读取失败');
       return;
     }
-    const ok = window.confirm(`导入会覆盖本机当前数据，并写入 ${Object.keys(mediaFiles).length} 首本地音乐。\n过去的记录会先自动留一份在本机（starlog.backup.pre-import）。继续？`);
+    const ok = await askConfirm(
+      '导入备份',
+      `将覆盖本机当前数据，并写入 ${Object.keys(mediaFiles).length} 首本地音乐。\n导入前的记录会先在本机留一份（starlog.backup.pre-import）。`,
+      '确认导入'
+    );
     if(!ok){ setDataHint('已取消导入。'); return; }
     try{
       // 1. 备份当前
