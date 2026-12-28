@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122830';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122831';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -910,14 +910,7 @@
         }, 260);
         return;
       }
-      longPressDone = null;
-      if(pressTimer) clearTimeout(pressTimer);
-      pressTimer = setTimeout(() => {
-        pressTimer = 0;
-        toggleTask(hit.task);
-        longPressDone = { id: hit.task.id, done: !!hit.task.done };
-        beep(520, .06, 'square', .04);
-      }, 550);
+      // 长按不再切换完成状态：完成只认点击（点了直接勾选/取消），长按留给排序模式拖拽
     });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => {
       ul.addEventListener(ev, () => {
@@ -1477,6 +1470,12 @@
       return;
     }
     $(id).classList.remove('open');
+    // 从「我的」叠上来的子层（热力图 / 星球图鉴 / 数据），关掉后回到「我的」，不要一下跳回主界面
+    if((id === 'heatOverlay' || id === 'codexOverlay' || id === 'dataOverlay') && meReturnPending){
+      meReturnPending = false;
+      openOverlay('meOverlay');
+      updateDataUsage();
+    }
     if(id === 'timerOverlay'){
       timer.running = false;
       timer.paused = false;
@@ -1496,6 +1495,7 @@
 
 
   function showTimerPanel(name){
+    $('timerModal').classList.toggle('is-result', name === 'result');
     $('timerSetup').hidden = name !== 'setup';
     $('timerRun').hidden = name !== 'run';
     $('timerBreak').hidden = name !== 'break';
@@ -1945,13 +1945,14 @@
       updateDataUsage();
     });
   }
+  let meReturnPending = false;
   const meOverlayEl = $('meOverlay');
   if(meOverlayEl){
     // 打开图鉴/热力图前先收起「我的」，避免两个浮层叠着；下载 JSON 不需要收起
     const navRows = ['openCodex', 'openChartsBtn', 'openHeat', 'openData'];
     meOverlayEl.addEventListener('click', e => {
       const row = e.target.closest('.me-row');
-      if(row && navRows.includes(row.id)) closeOverlay('meOverlay');
+      if(row && navRows.includes(row.id)){ meReturnPending = true; closeOverlay('meOverlay'); }
     }, true);
   }
 
