@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122825" />
+  <link rel="stylesheet" href="style.css?v=2026122826" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -45,14 +45,9 @@
   <header class="hud">
     <div class="hud-left">
       <div class="brand"><span class="logo">✦</span> STARLOG<small>星图志</small></div>
-      <div class="hud-links">
-        <a id="openCodex" class="pixel-btn chart-enter" href="#" role="button" title="星球图鉴"><span class="btn-icon">🪐</span><span class="btn-label">星球图鉴</span><span id="codexCount">0/100</span></a>
-        <a id="openChartsBtn" class="pixel-btn chart-enter" href="starcharts.html" title="星座图鉴"><span class="btn-icon">🖼</span><span class="btn-label">星座图鉴</span><span id="chartCount">0/43</span></a>
-      </div>
     </div>
     <div class="hud-right">
-      <button id="downloadJsonBtn" class="pixel-btn ai-enter" type="button" title="下载 JSON"><span class="btn-icon">⬇</span><span class="btn-label">下载 JSON</span></button>
-      <button id="openHeat" class="pixel-btn heat-enter" type="button" title="打卡热力图"><span class="btn-icon">📊</span><span class="btn-label">热力图</span></button>
+      <button id="meOpenBtn" class="pixel-btn me-enter" type="button" title="我的"><span class="btn-icon">👤</span><span class="btn-label">我的</span></button>
       <div class="stat">
         <span class="val" id="lvText">LV.1</span>
         <small id="titleText">星际旅人</small>
@@ -368,6 +363,37 @@
       </div>
       <p class="settings-hint" id="repeatHint">选了重复，就会按开始～截止这段时间排；两个都不填就一直有效。</p>
 
+      <button class="pixel-btn primary wide" type="button" data-close="settingsOverlay">完成</button>
+    </div>
+  </div>
+
+  <!-- ============ 我的 ============ -->
+  <div class="overlay overlay-top" id="meOverlay">
+    <div class="modal me-modal">
+      <div class="modal-head">
+        <h3>👤 我的</h3>
+        <button class="close-btn" type="button" data-close="meOverlay" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="me-list">
+        <button id="openCodex" class="me-row" type="button">
+          <span class="me-icon">🪐</span><span class="me-name">星球图鉴</span>
+          <span id="codexCount" class="me-meta">0/100</span><span class="me-arrow">›</span>
+        </button>
+        <a id="openChartsBtn" class="me-row" href="starcharts.html">
+          <span class="me-icon">🖼</span><span class="me-name">星座图鉴</span>
+          <span id="chartCount" class="me-meta">0/43</span><span class="me-arrow">›</span>
+        </a>
+        <button id="openHeat" class="me-row" type="button">
+          <span class="me-icon">📊</span><span class="me-name">热力图</span>
+          <span class="me-arrow">›</span>
+        </button>
+        <button id="downloadJsonBtn" class="me-row" type="button">
+          <span class="me-icon">⬇</span><span class="me-name">下载 JSON</span>
+          <span class="me-arrow">›</span>
+        </button>
+      </div>
+
       <div class="section-label"><span>数据</span></div>
       <div class="data-row">
         <button id="exportPkgBtn" class="pixel-btn" type="button">导出备份</button>
@@ -377,8 +403,6 @@
       <p class="settings-hint" id="dataHint">备份含任务、专注记录与本地音乐文件；导入会覆盖本机数据。</p>
       <input id="importPkgInput" type="file" accept=".starlog,application/zip" hidden />
       <button id="resetAllBtn" class="pixel-btn danger wide" type="button">重置全部数据</button>
-
-      <button class="pixel-btn primary wide" type="button" data-close="settingsOverlay">完成</button>
     </div>
   </div>
 
@@ -404,7 +428,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122825"></script>
+  <script src="app.js?v=2026122826"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
