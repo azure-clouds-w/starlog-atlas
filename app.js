@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122827';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122828';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -1948,11 +1948,19 @@
   const meOverlayEl = $('meOverlay');
   if(meOverlayEl){
     // 打开图鉴/热力图前先收起「我的」，避免两个浮层叠着；下载 JSON 不需要收起
-    const navRows = ['openCodex', 'openChartsBtn', 'openHeat'];
+    const navRows = ['openCodex', 'openChartsBtn', 'openHeat', 'openData'];
     meOverlayEl.addEventListener('click', e => {
       const row = e.target.closest('.me-row');
       if(row && navRows.includes(row.id)) closeOverlay('meOverlay');
     }, true);
+  }
+
+  const openDataBtn = $('openData');
+  if(openDataBtn){
+    openDataBtn.addEventListener('click', () => {
+      updateDataUsage();
+      openOverlay('dataOverlay');
+    });
   }
 
   if($('settingsBtn')){
