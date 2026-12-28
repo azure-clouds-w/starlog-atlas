@@ -42,7 +42,7 @@
 </head>
 <body>
   <div id="stage">
-    <iframe id="appFrame" src="index.html?mobile=landscape&v=2026122818" title="StarLog 星图志（横版）" allow="autoplay; fullscreen; clipboard-write; encrypted-media"></iframe>
+    <iframe id="appFrame" src="index.html?mobile=landscape&v=2026122819" title="StarLog 星图志（横版）" allow="autoplay; fullscreen; clipboard-write; encrypted-media"></iframe>
   </div>
   <div id="bootTip" class="boot-tip">
     <div class="boot-star">✦</div>
@@ -78,6 +78,13 @@
       var BASE_W = 1024;
       var BASE_H = 576;
       var stage = document.getElementById('stage');
+      var frameEl = document.getElementById('appFrame');
+      function markRotated(on){
+        try{
+          var doc = frameEl.contentDocument;
+          if(doc && doc.documentElement) doc.documentElement.classList.toggle('stage-rot', !!on);
+        }catch(e){ /* 跨域时忽略 */ }
+      }
       function layout(){
         var vw = window.innerWidth;
         var vh = window.innerHeight;
@@ -87,15 +94,18 @@
           var tx = s * BASE_H;
           var ty = (vh - s * BASE_W) / 2;
           stage.style.transform = 'translate(' + tx + 'px,' + ty + 'px) rotate(90deg) scale(' + s + ')';
+          markRotated(true);
         }else{
           var s2 = Math.min(vw / BASE_W, vh / BASE_H);
           var x = (vw - BASE_W * s2) / 2;
           var y = (vh - BASE_H * s2) / 2;
           stage.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s2 + ')';
+          markRotated(false);
         }
       }
       window.addEventListener('resize', layout);
       window.addEventListener('orientationchange', function(){ setTimeout(layout, 80); });
+      frameEl.addEventListener('load', function(){ layout(); });
       layout();
     })();
 
