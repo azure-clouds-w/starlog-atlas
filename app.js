@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122835';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122836';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -661,6 +661,8 @@
   /** 每日固定与今日自由合成一条列表：每日在前，今日在后 */
   function renderMergedTasks(ul, tasks){
     const keepScroll = ul.scrollTop;   // 列表重建会重置滚动位置，先记下来，避免整页跳回顶部
+    // 排序模式：列表不播入场动画、整行接管手势（不然拖动会被浏览器当成滚动）
+    ul.classList.toggle('sorting', taskEditMode);
     ul.innerHTML = '';
     // 每日 / 今日共用一条 order：拖动可以跨两类互换位置；
     // 未完成永远在上、已完成沉到底部，各自内部按 order 排。
@@ -886,55 +888,133 @@
       return task ? { task, kind, list, li } : null;
     };
 
-    // 排序模式：长按某一行 260ms 后跟着手指拖动换位
-    let dragTimer = 0, drag = null;
-    const endDrag = () => {
-      if(dragTimer){ clearTimeout(dragTimer); dragTimer = 0; }
+    // 排序模式：按下即抓，整行脱离文档流跟手浮动，占位块按行中线换位
+    let drag = null;
+    function scrollParentOf(el){
+      let n = el.parentElement;
+      while(n && n !== document.body){
+        const st = getComputedStyle(n);
+        if(/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 2) return n;
+        n = n.parentElement;
+      }
+      return null;
+    }
+    // 抓起：留一个同尺寸占位块，把整行改成 fixed 悬浮在手指下
+    // 尺寸和抓握偏移都取按下那一刻的数据，避免「手一抬行就跳一下」
+    function liftRow(e){
+      const li = drag.li;
+      const r = drag.rect || li.getBoundingClientRect();
+      drag.dx = drag.downX - r.left;
+      drag.dy = drag.downY - r.top;
+      const ph = document.createElement('div');
+      ph.className = 'task-ph';
+      ph.style.width = r.width + 'px';
+      ph.style.height = r.height + 'px';
+      drag.ph = ph;
+      li.parentNode.insertBefore(ph, li);
+      li.classList.add('dragging');
+      li.style.position = 'fixed';
+      li.style.left = r.left + 'px';
+      li.style.top = r.top + 'px';
+      li.style.width = r.width + 'px';
+      li.style.height = r.height + 'px';
+      li.style.boxSizing = 'border-box';
+      li.style.margin = '0';
+      li.style.zIndex = '40';
+      li.style.pointerEvents = 'none';
+      beep(600, .05, 'square', .04);
+      moveRow(e);
+    }
+    function moveRow(e){
+      drag.li.style.left = (e.clientX - drag.dx) + 'px';
+      drag.li.style.top = (e.clientY - drag.dy) + 'px';
+      reorderPlaceholder(e.clientY);
+    }
+    function reorderPlaceholder(y){
+      const ph = drag.ph, parent = ph.parentNode;
+      const isDone = drag.li.classList.contains('done');
+      const peers = [...parent.children].filter(el =>
+        el !== ph && el !== drag.li && el.classList.contains('task') && el.classList.contains('done') === isDone);
+      const refNode = peers.find(el => {
+        const r = el.getBoundingClientRect();
+        return y < r.top + r.height / 2;
+      }) || null;
+      const kids = [...parent.children];
+      const cur = kids.indexOf(ph);
+      if(refNode){
+        if(kids.indexOf(refNode) === cur + 1) return;
+        parent.insertBefore(ph, refNode);
+      }else{
+        const last = peers[peers.length - 1];
+        if(!last || cur === kids.length - 1) return;
+        parent.insertBefore(ph, last.nextSibling);
+      }
+      beep(560, .04, 'square', .03);
+    }
+    function edgeScroll(y){
+      const sp = drag.scrollEl || (drag.scrollEl = scrollParentOf(drag.ph));
+      if(!sp) return;
+      const r = sp.getBoundingClientRect(), m = 40;
+      if(y < r.top + m) sp.scrollTop -= Math.min(16, r.top + m - y);
+      else if(y > r.bottom - m) sp.scrollTop += Math.min(16, y - (r.bottom - m));
+    }
+    function onDragMove(e){
       if(!drag) return;
-      drag.li.classList.remove('dragging');
+      if(!drag.active){
+        if(Math.abs(e.clientY - drag.startY) < 4) return;   // 4px 内当点击，不动
+        drag.active = true;
+        liftRow(e);
+      }else{
+        moveRow(e);
+      }
+      if(e.cancelable) e.preventDefault();
+      edgeScroll(e.clientY);
+    }
+    const endDrag = () => {
       document.removeEventListener('pointermove', onDragMove);
       document.removeEventListener('pointerup', endDrag);
       document.removeEventListener('pointercancel', endDrag);
-      drag = null;
-      // 松手后按屏幕上的真实顺序回写 order，保证拖到哪就停在哪
-      const all = [...state.dailyTasks, ...state.tasks];
-      const byId = new Map(all.map(t => [t.id, t]));
-      [...ul.querySelectorAll('.task')].forEach((li, i) => {
-        const t = byId.get(li.dataset.id);
-        if(t) t.order = i;
-      });
-      all.forEach((t, i) => { if(!ul.querySelector(`.task[data-id="${t.id}"]`)) t.order = 400 + i; });
-      saveState();
-      render();
-    };
-    function onDragMove(e){
       if(!drag) return;
-      const el = document.elementFromPoint(e.clientX, e.clientY);
-      const over = el && el.closest && el.closest('#taskList .task');
-      if(!over || over === drag.li) return;
-      if(over.classList.contains('done') !== drag.li.classList.contains('done')) return;  // 未完成 ↔ 已完成不互换
-      const down = [...over.parentNode.children].indexOf(over) >
-                   [...drag.li.parentNode.children].indexOf(drag.li);
-      over.parentNode.insertBefore(drag.li, down ? over.nextSibling : over);
-      beep(560, .04, 'square', .03);
-    }
+      const d = drag; drag = null;
+      if(!d.active) return;                    // 只是点了一下，不算拖动
+      // 先让悬浮行滑回占位块，再回填 DOM（避免落点瞬移）
+      const slot = d.ph.getBoundingClientRect();
+      d.li.style.transition = 'left .12s ease, top .12s ease';
+      d.li.style.left = slot.left + 'px';
+      d.li.style.top = slot.top + 'px';
+      setTimeout(() => {
+        const parent = d.ph.parentNode;
+        d.li.style.cssText = '';
+        d.li.classList.remove('dragging');
+        if(parent) parent.replaceChild(d.li, d.ph);
+        // 按屏幕上的真实顺序回写 order
+        const all = [...state.dailyTasks, ...state.tasks];
+        const byId = new Map(all.map(t => [t.id, t]));
+        [...ul.querySelectorAll('.task')].forEach((li, i) => {
+          const t = byId.get(li.dataset.id);
+          if(t) t.order = i;
+        });
+        all.forEach((t, i) => { if(!ul.querySelector(`.task[data-id="${t.id}"]`)) t.order = 400 + i; });
+        saveState();
+        ul.classList.add('no-in');      // 这一轮重建不播入场动画，否则整列会「重新蹦一遍」
+        render();
+        setTimeout(() => ul.classList.remove('no-in'), 90);
+      }, 125);
+    };
 
     // 长按 550ms：手动勾选 / 取消（不开计时器）
     ul.addEventListener('pointerdown', e => {
       if(e.target.closest('.del') || e.target.closest('.move')) return;
       const hit = taskFromEvent(e);
       if(!hit) return;
-      if(taskEditMode){                       // 排序模式：长按后拖拽换位
-        if(dragTimer) clearTimeout(dragTimer);
-        dragTimer = setTimeout(() => {
-          dragTimer = 0;
-          drag = { task: hit.task, li: hit.li, list: hit.list };
-          hit.li.classList.add('dragging');
-          document.addEventListener('pointermove', onDragMove);
-          document.addEventListener('pointerup', endDrag);
-          document.addEventListener('pointercancel', endDrag);
-          beep(600, .05, 'square', .04);
-        }, 260);
+      if(taskEditMode){                       // 排序模式：按下就抓住，移动 4px 即开始跟随
+        const r0 = hit.li.getBoundingClientRect();
+        drag = { task: hit.task, li: hit.li, list: hit.list, startY: e.clientY,
+                 downX: e.clientX, downY: e.clientY, rect: { left: r0.left, top: r0.top, width: r0.width, height: r0.height },
+                 active: false, ph: null, dx: 0, dy: 0, scrollEl: null };
+        document.addEventListener('pointermove', onDragMove, { passive: false });
+        document.addEventListener('pointerup', endDrag);
+        document.addEventListener('pointercancel', endDrag);
         return;
       }
       // 正常模式：长按文字 500ms 开始行内改名（点击仍是主行动，不受影响）
@@ -965,7 +1045,6 @@
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => {
       ul.addEventListener(ev, () => {
         if(pressTimer){ clearTimeout(pressTimer); pressTimer = 0; }
-        if(dragTimer){ clearTimeout(dragTimer); dragTimer = 0; }
         if(taskRenameTimer){ clearTimeout(taskRenameTimer); taskRenameTimer = 0; }
       });
     });
