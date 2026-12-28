@@ -1138,11 +1138,11 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 .task.editing .del{ opacity: 1; }
 .sort-btn{
   flex: none; width: 26px; height: 24px; padding: 0; cursor: pointer;
-  background: transparent; color: rgba(200, 220, 255, .78);
-  border: 2px solid rgba(255, 255, 255, .22); font-size: 13px; line-height: 1;
+  background: transparent; color: var(--cyan);
+  border: 2px solid rgba(120, 210, 255, .42); font-size: 13px; line-height: 1;
   transition: color .15s, border-color .15s, background .15s;
 }
-.sort-btn:hover{ color: var(--cyan); border-color: rgba(120, 210, 255, .4); }
+.sort-btn:hover{ background: rgba(120, 210, 255, .07); border-color: rgba(120, 210, 255, .55); }
 .sort-btn.on{ color: var(--cyan); border-color: rgba(120, 210, 255, .55); background: rgba(120, 210, 255, .12); }
 .task .drag{
   flex: none; width: 20px; height: 20px; padding: 0; display: flex;
@@ -1273,23 +1273,27 @@ html.stage-rot .local-music{ left: 56px; }
 /* ============ 我的 ============ */
 .me-enter{ /* 头部「我的」 */ }
 .me-modal{ width: min(420px, 100%); }
-.me-list{ display: flex; flex-direction: column; border: 2px solid #1d2a52; background: #0a1024; margin-top: 4px; }
+/* 我的：每条都是独立格子，格子与格子之间留缝 */
+.me-list{ display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
 .me-row{
   display: flex; align-items: center; gap: 10px; width: 100%;
-  min-height: 46px; padding: 8px 12px; cursor: pointer;
-  background: transparent; color: var(--text); text-decoration: none;
-  border: none; border-bottom: 2px solid #16203c;
+  min-height: 46px; padding: 9px 12px; cursor: pointer;
+  background: #0a1024; color: var(--text); text-decoration: none;
+  border: 2px solid #1d2a52;
   font-family: inherit; font-size: 13px; text-align: left;
-  transition: background .15s, color .15s;
+  transition: background .15s, color .15s, border-color .15s;
 }
-.me-row:last-child{ border-bottom: none; }
-.me-row:hover{ background: rgba(120, 210, 255, .08); color: #eaf3ff; }
+.me-row:hover{ background: rgba(120, 210, 255, .08); color: #eaf3ff; border-color: rgba(120, 210, 255, .34); }
 .me-row:active{ background: rgba(120, 210, 255, .14); }
 .me-icon{ flex: none; width: 18px; text-align: center; font-size: 14px; color: var(--cyan); }
 .me-name{ flex: 1 1 auto; }
 .me-meta{ flex: none; font-family: var(--font-pixel); font-size: 9px; color: var(--gold); letter-spacing: .04em; }
 .me-arrow{ flex: none; color: rgba(200, 220, 255, .45); font-size: 14px; }
-.me-modal .section-label{ margin-top: 16px; }
+/* 我的 · 数据 子页 */
+.data-modal{ width: min(380px, 100%); }
+.data-modal .data-row{ margin: 2px 0 10px; }
+.data-modal .settings-hint{ margin: 0 0 8px; }
+.data-modal #resetAllBtn{ margin-top: 6px; }
 @media (max-width: 640px){
   .me-enter{ padding: 5px 7px; gap: 3px; }
   .me-enter .btn-label{ display: none; }
