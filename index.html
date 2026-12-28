@@ -35,7 +35,7 @@
       }
     }catch(e){}
   </script>
-  <link rel="stylesheet" href="style.css?v=2026122818" />
+  <link rel="stylesheet" href="style.css?v=2026122819" />
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -138,17 +138,17 @@
             </button>
             <div class="lm-head-actions">
               <button id="lmAddBtn" class="lm-mini-btn" type="button" title="添加音乐">＋</button>
-              <button id="lmClearBtn" class="lm-mini-btn danger" type="button" title="选择歌曲删除">−</button>
+              <button id="lmClearBtn" class="lm-mini-btn" type="button" title="选择歌曲删除">−</button>
               <button id="lmCollapseBtn" class="lm-mini-btn" type="button" title="折叠为悬浮按钮" aria-label="折叠播放器">▴</button>
             </div>
           </div>
           <input id="lmFileInput" type="file" accept=".mp3,.wav,.ogg,.m4a,.flac,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/x-m4a,audio/flac" multiple hidden />
           <div class="lm-now-name" id="lmNowName">暂无歌曲</div>
           <div class="lm-controls">
-            <button id="lmPrevBtn" class="lm-ctrl-btn" type="button" title="上一首" aria-label="上一首">⏮</button>
+            <button id="lmPrevBtn" class="lm-ctrl-btn" type="button" title="上一首" aria-label="上一首">◀◀</button>
             <button id="lmPlayBtn" class="lm-ctrl-btn lm-play-btn" type="button" title="播放" aria-label="播放">▶</button>
-            <button id="lmNextBtn" class="lm-ctrl-btn" type="button" title="下一首" aria-label="下一首">⏭</button>
-            <button id="lmModeBtn" class="lm-ctrl-btn lm-mode-btn" type="button" title="列表循环" aria-label="播放模式">🔁</button>
+            <button id="lmNextBtn" class="lm-ctrl-btn" type="button" title="下一首" aria-label="下一首">▶▶</button>
+            <button id="lmModeBtn" class="lm-ctrl-btn lm-mode-btn" type="button" title="播放模式：列表循环" aria-label="播放模式：列表循环" data-mode="list">⇄</button>
           </div>
           <div class="lm-progress-row">
             <span class="lm-time" id="lmCurTime">00:00</span>
@@ -160,7 +160,7 @@
             <input id="lmVolume" class="lm-range" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="音量" />
           </div>
           <ul id="lmList" class="lm-list"></ul>
-          <div class="lm-empty" id="lmEmpty">还没有本地音乐，点击「＋ 添加」选择 MP3 / WAV / OGG / M4A / FLAC 文件。</div>
+          <div class="lm-empty" id="lmEmpty">还没有本地音乐，点「＋」添加 MP3 / WAV / OGG / M4A / FLAC</div>
           <div class="lm-sel-bar" id="lmSelBar" hidden>
             <span class="lm-sel-count" id="lmSelCount">已选 0 首</span>
             <button id="lmSelAll" class="lm-mini-btn" type="button">全选</button>
@@ -382,7 +382,7 @@
   <script src="charts-sky.js?v=20261223"></script>
   <script src="planets-data.js?v=20261223"></script>
   <script src="planets.js?v=20261223"></script>
-  <script src="app.js?v=2026122818"></script>
+  <script src="app.js?v=2026122819"></script>
   <script>
     // PWA：注册 Service Worker（需 http/https 访问，file:// 打开时自动跳过）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
