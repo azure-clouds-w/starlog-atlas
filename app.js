@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122819';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122820';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -2255,6 +2255,14 @@
     beep(300, .06, 'square', .04);
   });
 
+  $('exportPkgBtn').addEventListener('click', exportPackage);
+  $('importPkgBtn').addEventListener('click', () => $('importPkgInput').click());
+  $('importPkgInput').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if(f) importPackage(f);
+  });
+
   $('abandonBtn').addEventListener('click', () => {
     if(timer.phase === 'focus') exitFocusMidway('abandon');
   });
@@ -3345,6 +3353,7 @@
     const pl = localMusicState.playlists.find(p => p.id === id);
     if(!pl) return;
     const wasCurrent = pl.id === localMusicState.currentPlaylistId;
+    mediaDeleteMany(pl.tracks.map(t => t.id)).catch(() => {});
     pl.tracks.forEach(t => { if(t.url){ try{ URL.revokeObjectURL(t.url); }catch(e){ /* 忽略 */ } } });
     localMusicState.playlists = localMusicState.playlists.filter(p => p.id !== id);
     if(wasCurrent){
@@ -3453,6 +3462,7 @@
   function lmDeleteTracks(ids){
     const set = new Set(ids);
     if(!set.size) return;
+    mediaDeleteMany([...set]).catch(() => {});
     const tracks = localMusicState.tracks;
     const cur = tracks[localMusicState.currentIndex];
     const removingCurrent = !!(cur && set.has(cur.id));
@@ -3695,7 +3705,7 @@
     return m ? m[1].toLowerCase() : '';
   }
 
-  function attachLocalAudioFile(track, file){
+  function attachLocalAudioFile(track, file, persist){
     if(track.url){
       try{ URL.revokeObjectURL(track.url); }catch(e){ /* 忽略 */ }
     }
@@ -3706,6 +3716,8 @@
     if(!track.name || track.name === '未命名'){
       track.name = String(file.name || '未命名').replace(/\.[^.]+$/, '') || '未命名';
     }
+    if(persist !== false) mediaPersistTrack(track, file);
+    return track;
   }
 
   function addLocalMusicFiles(fileList){
@@ -3781,6 +3793,7 @@
 
   function clearLocalMusicList(){
     localMusicStopAudio();
+    mediaDeleteMany(localMusicState.tracks.map(t => t.id)).catch(() => {});
     localMusicState.tracks.forEach(t => {
       if(t.url){
         try{ URL.revokeObjectURL(t.url); }catch(e){ /* 忽略 */ }
@@ -3964,6 +3977,385 @@
   $('lmProgress').addEventListener('pointerup', endLocalMusicSeek);
   $('lmProgress').addEventListener('pointercancel', endLocalMusicSeek);
   renderLocalMusic();
+
+  /* ---------- 12.5 本地音乐持久化（IndexedDB）---------- */
+  const MEDIA_DB = 'starlog-media';
+  const MEDIA_STORE = 'files';
+  const MEDIA_BACKUP_KEY = 'starlog.backup.pre-import';
+  let mediaDbPromise = null;
+
+  function mediaDbOpen(){
+    if(mediaDbPromise) return mediaDbPromise;
+    mediaDbPromise = new Promise((resolve, reject) => {
+      if(!('indexedDB' in window)){ reject(new Error('indexeddb-unavailable')); return; }
+      let req;
+      try{ req = indexedDB.open(MEDIA_DB, 1); }
+      catch(e){ reject(e); return; }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if(!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('indexeddb-open-failed'));
+    });
+    return mediaDbPromise;
+  }
+
+  function mediaTx(mode, fn){
+    return mediaDbOpen().then(db => new Promise((resolve, reject) => {
+      let tx;
+      try{ tx = db.transaction(MEDIA_STORE, mode); }
+      catch(e){ reject(e); return; }
+      const store = tx.objectStore(MEDIA_STORE);
+      let out;
+      try{ out = fn(store); }
+      catch(e){ reject(e); return; }
+      tx.oncomplete = () => resolve(out);
+      tx.onerror = () => reject(tx.error || new Error('indexeddb-tx-failed'));
+      tx.onabort = () => reject(tx.error || new Error('indexeddb-tx-aborted'));
+    }));
+  }
+
+  function mediaPut(id, blob, meta){
+    return mediaTx('readwrite', store => store.put({
+      id,
+      blob,
+      name: meta && meta.name || '',
+      type: meta && meta.type || blob.type || '',
+      size: blob.size || 0,
+      addedAtIso: new Date().toISOString()
+    }, id));
+  }
+
+  function mediaGet(id){
+    return mediaDbOpen().then(db => new Promise((resolve, reject) => {
+      const req = db.transaction(MEDIA_STORE, 'readonly').objectStore(MEDIA_STORE).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    }));
+  }
+
+  function mediaDeleteMany(ids){
+    const list = (ids || []).filter(Boolean);
+    if(!list.length) return Promise.resolve();
+    return mediaTx('readwrite', store => { list.forEach(id => store.delete(id)); });
+  }
+
+  function mediaAll(){
+    return mediaDbOpen().then(db => new Promise((resolve, reject) => {
+      const req = db.transaction(MEDIA_STORE, 'readonly').objectStore(MEDIA_STORE).getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => reject(req.error);
+    }));
+  }
+
+  function mediaClearAll(){
+    return mediaTx('readwrite', store => store.clear());
+  }
+
+  async function mediaEstimateOk(extraBytes){
+    try{
+      if(!navigator.storage || !navigator.storage.estimate) return true;
+      const est = await navigator.storage.estimate();
+      const quota = Number(est.quota) || 0;
+      const usage = Number(est.usage) || 0;
+      if(!quota) return true;
+      return (usage + extraBytes) < quota * 0.95;
+    }catch(e){ return true; }
+  }
+
+  function mediaPersistTrack(track, file){
+    if(!track || !file) return Promise.resolve(false);
+    return mediaPut(track.id, file, { name: file.name || track.fileName, type: file.type })
+      .then(() => { track.persisted = true; return true; })
+      .catch(err => {
+        track.persisted = false;
+        if(!mediaWarnedOnce){
+          mediaWarnedOnce = true;
+          showLocalMusicStatus(`「${track.name}」没能存到本机（空间不足或被浏览器限制），这次能播，刷新后需要重新添加。`, 'warn', 4200);
+        }
+        console.warn('media persist failed', err);
+        return false;
+      });
+  }
+  let mediaWarnedOnce = false;
+
+  async function hydrateLocalMusicFiles(silent){
+    let restored = 0;
+    try{
+      for(const pl of localMusicState.playlists){
+        for(const t of pl.tracks){
+          if(t.url && t.hasFile) continue;
+          const rec = await mediaGet(t.id).catch(() => null);
+          if(!rec || !rec.blob) continue;
+          const blob = rec.blob instanceof Blob ? rec.blob : new Blob([rec.blob], { type: rec.type || '' });
+          const file = new File([blob], rec.name || t.fileName || 'audio', { type: blob.type || rec.type || '' });
+          attachLocalAudioFile(t, file, false);
+          t.persisted = true;
+          restored++;
+        }
+      }
+      if(restored){
+        saveLocalMusicState();
+        renderLocalMusic();
+        const cur = localMusicCurrentTrack();
+        if(cur && cur.hasFile && cur.url && !localAudio.getAttribute('src')){
+          localAudio.src = cur.url;
+          localAudio.dataset.trackId = cur.id;
+          localAudio.load();
+          localMusicApplyVolume();
+        }
+        if(!silent) showLocalMusicStatus(`已从本机恢复 ${restored} 首音频，可直接播放。`, 'ok', 2600);
+      }
+    }catch(err){
+      console.warn('hydrate failed', err);
+    }
+    return restored;
+  }
+
+  /* ---------- 12.6 整站备份（.starlog = zip：state.json + media/*）---------- */
+  const PKG_FORMAT = 'starlog-package';
+  const PKG_VERSION = 1;
+  let crcTable = null;
+  function crc32(u8){
+    if(!crcTable){
+      crcTable = new Uint32Array(256);
+      for(let n = 0; n < 256; n++){
+        let c = n;
+        for(let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        crcTable[n] = c >>> 0;
+      }
+    }
+    let c = 0xFFFFFFFF;
+    for(let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function zipStore(entries){
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    const now = new Date();
+    const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2)) & 0xFFFF;
+    const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+    entries.forEach(entry => {
+      const nameBytes = enc.encode(entry.name);
+      const data = entry.data instanceof Uint8Array ? entry.data : new Uint8Array(entry.data);
+      const crc = crc32(data);
+      const head = new Uint8Array(30 + nameBytes.length);
+      const hv = new DataView(head.buffer);
+      hv.setUint32(0, 0x04034b50, true);
+      hv.setUint16(4, 20, true);
+      hv.setUint16(6, 0x0800, true);      // UTF-8 文件名
+      hv.setUint16(8, 0, true);           // store
+      hv.setUint16(10, dosTime, true);
+      hv.setUint16(12, dosDate, true);
+      hv.setUint32(14, crc, true);
+      hv.setUint32(18, data.length, true);
+      hv.setUint32(22, data.length, true);
+      hv.setUint16(26, nameBytes.length, true);
+      hv.setUint16(28, 0, true);
+      head.set(nameBytes, 30);
+      parts.push(head, data);
+
+      const cd = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(cd.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      cd.set(nameBytes, 46);
+      central.push(cd);
+      offset += head.length + data.length;
+    });
+    const cdSize = central.reduce((n, c) => n + c.length, 0);
+    const end = new Uint8Array(22);
+    const ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, end], { type: 'application/zip' });
+  }
+
+  async function inflateRaw(u8){
+    if(typeof DecompressionStream === 'undefined') throw new Error('deflate-unsupported');
+    const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  async function unzip(blob){
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let eocd = -1;
+    for(let i = buf.length - 22; i >= 0 && i > buf.length - 22 - 65536; i--){
+      if(dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+    }
+    if(eocd < 0) throw new Error('zip-eocd-missing');
+    const count = dv.getUint16(eocd + 10, true);
+    let ptr = dv.getUint32(eocd + 16, true);
+    const dec = new TextDecoder();
+    const files = {};
+    for(let i = 0; i < count; i++){
+      if(dv.getUint32(ptr, true) !== 0x02014b50) throw new Error('zip-cd-broken');
+      const method = dv.getUint16(ptr + 10, true);
+      const compSize = dv.getUint32(ptr + 20, true);
+      const nameLen = dv.getUint16(ptr + 28, true);
+      const extraLen = dv.getUint16(ptr + 30, true);
+      const cmtLen = dv.getUint16(ptr + 32, true);
+      const localOff = dv.getUint32(ptr + 42, true);
+      const name = dec.decode(buf.subarray(ptr + 46, ptr + 46 + nameLen));
+      const lNameLen = dv.getUint16(localOff + 26, true);
+      const lExtraLen = dv.getUint16(localOff + 28, true);
+      const dataStart = localOff + 30 + lNameLen + lExtraLen;
+      const raw = buf.subarray(dataStart, dataStart + compSize);
+      files[name] = method === 0 ? raw.slice() : await inflateRaw(raw);
+      ptr += 46 + nameLen + extraLen + cmtLen;
+    }
+    return files;
+  }
+
+  function pkgFilename(){
+    const d = new Date();
+    const pad2 = n => String(n).padStart(2, '0');
+    return `starlog-backup-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}.starlog`;
+  }
+
+  function setDataHint(text){
+    const el = $('dataHint');
+    if(el) el.textContent = text || '备份含任务、专注记录与本地音乐文件；导入会覆盖本机数据。';
+  }
+
+  function downloadBlob(blob, filename){
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try{ URL.revokeObjectURL(url); }catch(e){ /* 忽略 */ } }, 1500);
+  }
+
+  async function exportPackage(){
+    const btn = $('exportPkgBtn');
+    if(btn) btn.disabled = true;
+    try{
+      setDataHint('正在整理数据…');
+      const enc = new TextEncoder();
+      const appRaw = localStorage.getItem(KEY) || 'null';
+      const musicRaw = localStorage.getItem(LM_STORAGE_KEY) || 'null';
+      const files = await mediaAll().catch(() => []);
+      const mediaIndex = {};
+      files.forEach(rec => {
+        if(rec && rec.id && rec.blob) mediaIndex[rec.id] = { name: rec.name || '', type: rec.type || '', size: rec.size || rec.blob.size || 0 };
+      });
+      const manifest = {
+        format: PKG_FORMAT,
+        version: PKG_VERSION,
+        appVersion: APP_VERSION,
+        exportedAtIso: new Date().toISOString(),
+        appState: appRaw,
+        musicState: musicRaw,
+        media: mediaIndex
+      };
+      const entries = [{ name: 'state.json', data: enc.encode(JSON.stringify(manifest, null, 2)) }];
+      let total = 0;
+      for(const rec of files){
+        if(!rec || !rec.id || !rec.blob) continue;
+        const bytes = new Uint8Array(await rec.blob.arrayBuffer());
+        total += bytes.length;
+        const ext = localMusicExtOf(rec.name || '') || 'bin';
+        entries.push({ name: `media/${rec.id}.${ext}`, data: bytes });
+        setDataHint(`正在打包 ${entries.length - 1} / ${files.length} 首…`);
+      }
+      setDataHint('正在生成备份文件…');
+      const zip = zipStore(entries);
+      downloadBlob(zip, pkgFilename());
+      const mb = (zip.size / 1048576).toFixed(1);
+      setDataHint(`已导出 ${files.length} 首音频，共 ${mb} MB。`);
+      toast('备份已导出');
+    }catch(err){
+      console.warn('export failed', err);
+      setDataHint('导出失败：' + (err && err.message ? err.message : '未知错误'));
+      toast('导出失败');
+    }finally{
+      if(btn) btn.disabled = false;
+    }
+  }
+
+  async function importPackage(file){
+    if(!file) return;
+    let manifest = null;
+    let mediaFiles = {};
+    try{
+      setDataHint('正在读取备份…');
+      const files = await unzip(file);
+      const stateBytes = files['state.json'];
+      if(!stateBytes) throw new Error('缺少 state.json');
+      manifest = JSON.parse(new TextDecoder().decode(stateBytes));
+      if(!manifest || manifest.format !== PKG_FORMAT) throw new Error('不是星图志备份文件');
+      Object.keys(files).forEach(name => { if(name.startsWith('media/')) mediaFiles[name] = files[name]; });
+    }catch(err){
+      console.warn('import read failed', err);
+      setDataHint('读取失败：' + (err && err.message ? err.message : '文件损坏'));
+      toast('备份读取失败');
+      return;
+    }
+    const ok = window.confirm(`导入会覆盖本机当前数据，并写入 ${Object.keys(mediaFiles).length} 首本地音乐。\n过去的记录会先自动留一份在本机（starlog.backup.pre-import）。继续？`);
+    if(!ok){ setDataHint('已取消导入。'); return; }
+    try{
+      // 1. 备份当前
+      try{
+        localStorage.setItem(MEDIA_BACKUP_KEY, JSON.stringify({
+          atIso: new Date().toISOString(),
+          appState: localStorage.getItem(KEY),
+          musicState: localStorage.getItem(LM_STORAGE_KEY)
+        }));
+      }catch(e){ /* 空间不足就跳过 */ }
+
+      // 2. 写入音频
+      await mediaClearAll();
+      const ids = Object.keys(mediaFiles);
+      for(const name of ids){
+        const trackId = name.slice('media/'.length).replace(/\.[^.]+$/, '');
+        const meta = (manifest.media && manifest.media[trackId]) || {};
+        const blob = new Blob([mediaFiles[name]], { type: meta.type || '' });
+        await mediaPut(trackId, blob, { name: meta.name || '', type: meta.type || '' });
+        setDataHint(`正在写入 ${ids.indexOf(name) + 1} / ${ids.length} 首…`);
+      }
+
+      // 3. 写入数据
+      if(manifest.appState) localStorage.setItem(KEY, manifest.appState);
+      if(manifest.musicState) localStorage.setItem(LM_STORAGE_KEY, manifest.musicState);
+
+      setDataHint('导入完成，正在重新载入…');
+      toast('导入完成');
+      setTimeout(() => location.reload(), 700);
+    }catch(err){
+      console.warn('import write failed', err);
+      setDataHint('写入失败：' + (err && err.message ? err.message : '未知错误'));
+      toast('导入失败');
+    }
+  }
+
+  /* 首次载入：把 IndexedDB 里的音频挂回来（必须放在上面常量声明之后，避免 TDZ） */
+  hydrateLocalMusicFiles(true);
 
   /* ---------- 13. JSON 导出 ---------- */
   const AI_SCHEMA = 'starlog.ai.v3';
