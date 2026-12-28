@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122817';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122818';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -1500,6 +1500,7 @@
     $('timerBreak').hidden = name !== 'break';
     $('timerNext').hidden = name !== 'next';
     $('timerResult').hidden = name !== 'result';
+    $('abandonBtn').hidden = name !== 'run';
   }
 
   function breakMinutesFor(min){
@@ -2124,7 +2125,7 @@
     showTimerPanel('run');
 
     $('pauseBtn').textContent = '暂停';
-    $('abandonBtn').textContent = '退出';
+    $('abandonBtn').textContent = '×';
     $('runBar').style.width = '0%';
     $('runRound').textContent = timer.rounds > 1 ? `第 ${timer.round} / ${timer.rounds} 轮` : '';
 
