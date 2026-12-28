@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122833';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122834';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -397,15 +397,27 @@
   ensureTaskOrder(state);
   const timerSettings = state.timerSettings;
 
-  // 等级门槛：升到下一级需要 60 × 当前等级 星尘
+  // 等级门槛：升到下一级需要 40 + 60 × 当前等级 星尘（第一次两次专注就能升级，之后逐级加码）
   function levelOf(xp){
-    let lv = 1, need = 60, acc = 0;
+    let lv = 1, need = 100, acc = 0;   // LV.1 → LV.2 = 40 + 60×1
     while(xp >= acc + need){
       acc += need;
       lv++;
-      need = 60 * lv;
+      need = 40 + 60 * lv;
     }
     return { lv, cur: xp - acc, need, title: TITLES[Math.min(lv - 1, TITLES.length - 1)] };
+  }
+
+  /* ---------- 星尘结算公式（一处定义，完成 / 中途退出共用） ----------
+     基础：6 + 分钟数 × 0.6 —— 时间越长给得越多，短观测不再和长观测同价
+     稀有加成：普通 10 / 少见 25 / 稀有 50 / 传说 100，但不足 15 分钟只算一半（避免「3 分钟刷传说」） */
+  function baseDustFor(minutes){
+    const m = Math.max(0, Number(minutes) || 0);
+    return Math.max(6, Math.round(6 + m * 0.6));
+  }
+  function rarityDustFor(rarity, minutes){
+    const bonus = (RARITY[rarity] && RARITY[rarity].bonus) || 0;
+    return Math.round(Number(minutes) >= 15 ? bonus : bonus / 2);
   }
 
   function touchStreak(){
@@ -2568,9 +2580,10 @@
 
     touchStreak();
 
-    // 奖励：基础 20 + 稀有加成 + 顺手完成任务 +10（任务奖励单独入账，撤销时可逐笔回退）
-    const baseGain = 20 + rar.bonus;
-    const rarityBonus = rar.bonus;
+    // 奖励：基础（按时长）+ 稀有加成（按时长打折）+ 顺手完成任务 +10（任务奖励单独入账，撤销时可逐笔回退）
+    const minutes = total / 60;
+    const rarityBonus = rarityDustFor(def.rarity, minutes);
+    const baseGain = baseDustFor(minutes) + rarityBonus;
     let taskBonus = 0;
     let taskDoneByThis = false;
     const linkedTask = timer.task || null;
@@ -2609,7 +2622,7 @@
       planetId: def.id,
       planetName: def.name,
       rewardDust: gain,
-      dustBreakdown: { baseDust: 20, rarityBonus, taskBonus, totalDust: gain, source: 'recorded' },
+      dustBreakdown: { baseDust: baseGain - rarityBonus, rarityBonus, taskBonus, totalDust: gain, source: 'recorded' },
       evolutionPercent: 100,
       endReason: 'completed',
       valid: true,
@@ -2740,14 +2753,17 @@
       return;
     }
 
-    // 默认：按完成比例结算星尘与星球演化进度
+    // 默认：按完成比例结算星尘与星球演化进度（全额按计划时长算，再乘完成比例）
     const rar = RARITY[def.rarity];
-    const gain = Math.floor((20 + rar.bonus) * ratio);
+    const plannedMinutes = total / 60;
+    const fullBase = baseDustFor(plannedMinutes);
+    const fullRarity = rarityDustFor(def.rarity, plannedMinutes);
+    const gain = Math.floor((fullBase + fullRarity) * ratio);
     const beforeLv = levelOf(state.stardust).lv;
     state.stardust += gain;
     timer.cycleDust += gain;
     const evo = addPlanetProgress(def.id, ratio);
-    const partialBase = Math.floor(20 * ratio);
+    const partialBase = Math.floor(fullBase * ratio);
     const partialSession = addFocusSession({
       mode: 'partial',
       focusSeconds: focusSec,
@@ -4987,9 +5003,9 @@
         dustRules: [
           { event: 'task.complete', formula: '10 + min(max(连续天数−1,0),5)', range: [10, 15], source: 'manual' },
           { event: 'task.undo', formula: '扣回本次该任务实发额（含连续加成；若来自专注自动完成则回退 10，并同时标记该会话 taskBonusRevoked）' },
-          { event: 'focus.complete', formula: '20 + 稀有加成（任务奖励另记一笔 task.auto-complete）' },
+          { event: 'focus.complete', formula: '基础(6 + 分钟×0.6，取整) + 稀有加成(普通10/少见25/稀有50/传说100，<15分钟减半)（任务奖励另记一笔 task.auto-complete）' },
           { event: 'task.auto-complete', formula: '10（绑定任务的有效观测自动完成任务时单独入账）' },
-          { event: 'focus.partial', formula: 'floor((20 + 稀有加成) × 完成比例)' },
+          { event: 'focus.partial', formula: 'floor((基础(计划时长) + 稀有加成(计划时长)) × 完成比例)' },
           { event: 'focus.low', formula: '0（不足 3 分钟只记录时长，≥60 秒留 0 值审计流水）' },
           { event: 'focus.hardcore', formula: '0（硬核模式中途退出清零，留 0 值审计流水）' },
           { event: 'focus.audit', formula: '0（审计用，不影响余额，可解释每次没给星尘的原因）' },
