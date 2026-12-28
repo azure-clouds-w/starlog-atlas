@@ -49,7 +49,7 @@
   const MAX_FOCUS_SESSIONS = 1000;
   const MAX_LEDGER = 800;                  // 星尘流水保留条数
   const AI_RECENT_SESSIONS_IN_SUMMARY = 20;
-  const APP_VERSION = '2026122816';        // 与 index.html 的 ?v= 保持同步
+  const APP_VERSION = '2026122817';        // 与 index.html 的 ?v= 保持同步
   const LIVE_KEY = 'starlog.liveTimer';    // 观测中的心跳快照（防杀进程丢数据）
   const LIVE_TICK_MS = 5000;               // 心跳写入间隔
   const AUDIT_MIN_SECONDS = 60;            // ≥1 分钟的零收益结算写审计流水（秒退不写）
@@ -3301,13 +3301,13 @@
 
   function lmCreatePlaylist(name){
     const nm = String(name || '').trim().slice(0, 14);
-    if(!nm){ showLocalMusicStatus('先给歌单起个名字。', 'warn', 2200); return null; }
+    if(!nm){ showPlaylistStatus('先给歌单起个名字。', 'warn', 2400); return null; }
     if(localMusicState.playlists.length >= MAX_LM_PLAYLISTS){
-      showLocalMusicStatus(`最多 ${MAX_LM_PLAYLISTS} 个歌单。`, 'warn', 2200);
+      showPlaylistStatus(`最多 ${MAX_LM_PLAYLISTS} 个歌单。`, 'warn', 2400);
       return null;
     }
     if(localMusicState.playlists.some(p => p.name === nm)){
-      showLocalMusicStatus(`已经有叫「${nm}」的歌单了。`, 'warn', 2200);
+      showPlaylistStatus(`已经有叫「${nm}」的歌单了。`, 'warn', 2400);
       return null;
     }
     const pl = { id: uid(), name: nm, tracks: [], createdAtIso: new Date().toISOString() };
@@ -3315,13 +3315,30 @@
     saveLocalMusicState();
     lmSetPlaylist(pl.id);
     renderPlaylistModal();
-    showLocalMusicStatus(`已新建歌单「${nm}」，点 ＋ 添加音乐。`, 'ok', 2600);
+    showPlaylistStatus(`已新建歌单「${nm}」，点 ＋ 添加音乐。`, 'ok', 2600);
     return pl;
+  }
+
+  let lmPlStatusTimer = 0;
+  function showPlaylistStatus(text, type = '', autoHideMs = 0){
+    const el = $('lmPlStatus');
+    if(!el) return;
+    if(lmPlStatusTimer){ clearTimeout(lmPlStatusTimer); lmPlStatusTimer = 0; }
+    el.className = 'lm-pl-status' + (type ? ' ' + type : '');
+    el.textContent = text || '';
+    el.hidden = !text;
+    if(text && autoHideMs > 0){
+      lmPlStatusTimer = setTimeout(() => {
+        lmPlStatusTimer = 0;
+        el.textContent = '';
+        el.hidden = true;
+      }, autoHideMs);
+    }
   }
 
   function lmDeletePlaylist(id){
     if(localMusicState.playlists.length <= 1){
-      showLocalMusicStatus('至少要留一个歌单，不能删最后一个。', 'warn', 2400);
+      showPlaylistStatus('至少要留一个歌单，不能删最后一个。', 'warn', 2600);
       return;
     }
     const pl = localMusicState.playlists.find(p => p.id === id);
@@ -3341,23 +3358,23 @@
     saveLocalMusicState();
     renderLocalMusic();
     renderPlaylistModal();
-    showLocalMusicStatus(`已删除歌单「${pl.name}」`, 'ok', 2400);
+    showPlaylistStatus(`已删除歌单「${pl.name}」`, 'ok', 2200);
   }
 
   function lmRenamePlaylist(id, raw){
     const pl = localMusicState.playlists.find(p => p.id === id);
     if(!pl) return false;
     const nm = String(raw || '').trim().slice(0, 14);
-    if(!nm){ showLocalMusicStatus('歌单名不能为空。', 'warn', 2200); return false; }
+    if(!nm){ showPlaylistStatus('歌单名不能为空。', 'warn', 2400); return false; }
     if(localMusicState.playlists.some(p => p.id !== id && p.name === nm)){
-      showLocalMusicStatus(`已经有叫「${nm}」的歌单了。`, 'warn', 2400);
+      showPlaylistStatus(`已经有叫「${nm}」的歌单了。`, 'warn', 2600);
       return false;
     }
     if(nm === pl.name) return true;
     pl.name = nm;
     saveLocalMusicState();
     renderLocalMusic();
-    showLocalMusicStatus(`歌单已改名为「${nm}」`, 'ok', 2200);
+    showPlaylistStatus(`歌单已改名为「${nm}」`, 'ok', 2000);
     return true;
   }
 
@@ -3837,6 +3854,7 @@
   $('lmSelCancel').addEventListener('click', () => lmSetSelection(false));
   $('lmPlaylistBtn').addEventListener('click', () => {
     lmRenamingId = null;
+    showPlaylistStatus('');
     renderPlaylistModal();
     openOverlay('lmPlOverlay');
   });
