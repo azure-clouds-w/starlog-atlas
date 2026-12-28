@@ -557,7 +557,7 @@ main{
 
 /* ================= 本地音乐播放器（专注左上角） ================= */
 .local-music{
-  position: absolute; top: 12px; left: 12px; z-index: 8;
+  position: absolute; top: 10px; left: 56px; z-index: 8;
   text-align: left;
 }
 .lm-toggle{
@@ -1214,3 +1214,20 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 .lm-pl-status.ok{ color: var(--green); border-color: rgba(94, 234, 212, .4); background: rgba(94, 234, 212, .07); }
 .lm-pl-status.warn{ color: var(--gold); border-color: rgba(252, 211, 77, .4); background: rgba(252, 211, 77, .07); }
 .lm-pl-status.error{ color: #ffb3b3; border-color: rgba(255, 107, 107, .45); background: rgba(255, 107, 107, .08); }
+
+/* 音符图标：内联 SVG，避免 emoji 缺字变成糊块 */
+.lm-note{ display: block; width: 18px; height: 18px; color: var(--cyan); filter: drop-shadow(0 0 4px rgba(56, 189, 248, .55)); }
+
+/* 专注运行中的退出按钮：弹层左上角（视觉右上角），小方块 × */
+.corner-exit{
+  position: absolute; top: 10px; left: 10px; z-index: 9;
+  width: 36px; height: 36px; padding: 0; cursor: pointer;
+  font-size: 20px; line-height: 1; font-weight: 700;
+  color: #ffb3b3; background: rgba(255, 107, 107, .1);
+  border: 2px solid rgba(255, 107, 107, .48);
+  box-shadow: 0 0 0 2px #03050d;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.corner-exit:hover{ background: rgba(255, 107, 107, .22); border-color: var(--red); }
+.corner-exit:active{ transform: translate(1px, 1px); }
+#timerRun .run-btns{ margin-top: 4px; }
