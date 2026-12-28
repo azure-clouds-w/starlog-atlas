@@ -245,6 +245,16 @@ main{
   text-decoration-color: rgba(252, 211, 77, .55);
 }
 
+/* 行内改名输入框：与歌单改名同一套视觉（青边深底），高度贴着原文字 */
+.task .tb-input{
+  flex: 1; min-width: 0; padding: 2px 6px; font: inherit; font-size: 13.5px; line-height: 1.45;
+  color: #eaf3ff; background: #0a1026; border: 2px solid var(--cyan);
+  -webkit-user-select: text; user-select: text;
+}
+.task .tb-input:focus{ outline: none; box-shadow: 0 0 0 2px rgba(120, 210, 255, .25); }
+.task.renaming{ background: rgba(120, 210, 255, .07); border-color: rgba(120, 210, 255, .45); }
+.task > .txt{ -webkit-user-select: none; user-select: none; }
+
 .task .focus{
   flex: none; width: 30px; height: 28px; padding: 0; cursor: pointer;
   background: rgba(252, 211, 77, .08); color: var(--gold);
