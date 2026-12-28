@@ -1314,3 +1314,21 @@ html.mobile-landscape .task-card-merged{ height: 472px; }   /* 230 + 230 + 12：
 @media (max-width: 640px){
   .me-enter{ padding: 5px 8px; }
 }
+
+/* ---------- 排序模式：拖动跟随 ---------- */
+.task-list.sorting .task{ animation: none; touch-action: none; }
+.task-list.no-in .task{ animation: none; }
+.task-list.sorting .task .drag{ cursor: grab; }
+.task.dragging{
+  will-change: transform;
+  z-index: 6;
+  transition: background .15s, border-color .15s;
+}
+
+/* 拖动占位块：整行浮起时留在原位，用虚线示意「会落在这里」 */
+.task-ph{
+  flex: none; border: 2px dashed rgba(125, 211, 252, .45);
+  background: rgba(125, 211, 252, .06);
+  animation: phIn .12s ease;
+}
+@keyframes phIn{ from{ opacity: .2 } to{ opacity: 1 } }
